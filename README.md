@@ -10,6 +10,17 @@ Kreuze als eigene Ebene darüber, würfelt virtuell und kennt die Regeln.
 > im Browser (IndexedDB) gespeichert und nie hochgeladen. Das Repository enthält
 > ausschließlich eigenen Code – keine Grafiken oder Texte des Spiels.
 
+## Unterstützte Bögen
+
+| Bogen | Datei | Besonderheiten |
+|---|---|---|
+| Klassisch | `A Simple Life Landscape Sheets - v1.3.4.pdf` | Querformat |
+| Halloween | `A Simple Life - v1.3.4 - Halloween_Sheet.pdf` | Hochformat, gleiche Regeln, optionales **Kürbisfest** an Tag 6 |
+
+Beim Start wählt man den Bogen; jede PDF wird einmal pro Gerät geladen (auch per
+Drag & Drop, der Bogen wird automatisch erkannt). Spielstand und Bestenliste werden je
+Bogen getrennt gespeichert. Hochformat-Bögen spielt man am iPad am besten hochkant.
+
 ## Funktionen
 
 - **Geführter Modus**: Würfel antippen → Ort auf dem Bogen antippen. Die App

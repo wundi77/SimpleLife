@@ -50,6 +50,20 @@ button.glow { animation: glow 1.4s ease-in-out infinite; background: var(--accen
 .welcome-card p { line-height: 1.5; }
 .welcome-card .logo { font-size: 40px; }
 .hint { color: var(--muted); font-size: 13px; }
+.sheet-list { display: grid; gap: 10px; margin: 18px 0 8px; text-align: left; }
+.sheet-card { display: grid; grid-template-columns: 54px 1fr auto; grid-template-rows: auto auto; align-items: center; gap: 2px 14px;
+  background: #fffaf0; border: 2px solid #e2d3b0; border-radius: 12px; padding: 10px 12px; }
+.sheet-card.ready { border-color: var(--good); }
+.sheet-card.soon { opacity: .55; }
+.sc-thumb { grid-row: span 2; display: grid; place-items: center; font-size: 26px; background: #efe3c6; border-radius: 6px; border: 2px solid #c9a76c; }
+.sc-thumb.landscape { width: 54px; height: 38px; }
+.sc-thumb.portrait { width: 38px; height: 54px; justify-self: center; }
+.sc-text { display: grid; gap: 1px; grid-row: span 2; }
+.sc-text span { font-size: 13px; color: var(--muted); }
+.sc-text small { font-size: 12px; color: var(--good); font-weight: 700; }
+.sheet-card:not(.ready) .sc-text small { color: var(--muted); font-weight: 500; }
+.sheet-card button.link { background: none; border: none; box-shadow: none; color: var(--muted); font-size: 12px; text-decoration: underline; min-height: 0; padding: 0; }
+#welcome { overflow: auto; }
 .error { color: var(--bad); font-weight: 600; min-height: 1em; }
 
 /* ---------------------------------------------------------------- Layout */
@@ -164,6 +178,29 @@ h3.sgroup:first-child { margin-top: 0; }
 .rank { background: #fff8e6; border-radius: 10px; padding: 10px 12px; }
 .rules ul { padding-left: 18px; }
 .rules li { margin-bottom: 6px; }
+
+/* Festival-Karte im Hinweisfeld */
+.fest-card { float: left; margin: 0 12px 4px 0; background: #ffe2bd; border: 2px solid #d9822b; border-radius: 10px; padding: 6px 8px; text-align: center; }
+.fest-title { font-weight: 800; font-size: 13px; }
+.fest-boxes { display: flex; gap: 4px; justify-content: center; margin: 4px 0; }
+.fest-boxes span { width: 24px; height: 24px; border: 2px solid #7a4a1d; border-radius: 4px; background: #fff; display: grid; place-items: center; color: var(--mk-check); font-weight: 900; }
+.fest-boxes span.on { background: #fff4d6; }
+.fest-task { font-size: 11px; color: #7a4a1d; }
+
+/* Halloween-Stimmung */
+body[data-sheet="halloween"] { --bg: #1f1a2b; --bg2: #2b2340; }
+body[data-sheet="halloween"] .brand { color: #ffae5c; }
+
+/* Hochkant gehaltener Bildschirm: Würfelleisten oben und unten */
+@media (orientation: portrait) {
+  .table { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .tray { flex-direction: row; justify-content: center; padding: 8px 10px; }
+  .tray h2 { writing-mode: vertical-rl; transform: rotate(180deg); }
+  .tray .dice { flex-direction: row; flex: 0 1 auto; }
+  .tray button.small { width: auto; }
+  .tray.right { order: 3; }
+  .tray.right .die { width: 46px; height: 46px; }
+}
 
 @media (max-width: 1100px) {
   :root { --tray-w: 86px; }

@@ -3,7 +3,7 @@
 //   'v' = Haken, 'o' = Kreis, 'x' = Kreuz, 'ox' = Kreis + Kreuz (verloren)
 import {
   INVENTORY, INV_TOOLS, PRINTED, FARM, TOWNSFOLK, TOOLS, POND, MUSEUM,
-  MUSEUM_POINTS, GOALS, CALENDAR, SCORE_CHART,
+  MUSEUM_POINTS, GOALS, CALENDAR, SCORE_CHART, FESTIVAL,
 } from './board.js';
 
 export const ITEM_RES = { c: 'carrot', f: 'flower', st: 'stone', $: 'coin', d: 'diamond', heart: 'heart' };
@@ -62,6 +62,12 @@ export function lose(s, res, n = 1) {
   if (owned.length < n) return false;
   owned.slice(-n).forEach((sp) => { s.marks[sp.id] = 'ox'; });
   return true;
+}
+// Nimmt das zuletzt gestrichene Inventar-Feld zurück (für Rückgängig im Ablauf)
+export function unlose(s, res) {
+  const lost = INVENTORY[res].filter((sp) => s.marks[sp.id] === 'ox');
+  if (!lost.length) return;
+  s.marks[lost[lost.length - 1].id] = 'o';
 }
 // Monster: 'o' = besiegt, 'x' = entkommen (jeweils nächstes freies Feld)
 export function markSkull(s, defeated) {
@@ -180,6 +186,7 @@ export function score(s) {
     museum: MUSEUM_POINTS[arts],
     pond: POND.filter((p) => m[p.id] === 'v').reduce((a, p) => a + p.pts, 0),
   };
+  if (FESTIVAL && s.festivalOn) parts.festival = (s.festival || 0) * FESTIVAL.pointsEach;
   let total = Object.values(parts).reduce((a, b) => a + b, 0);
   const missing = s.goals.length - goalsCompleted(s).length;
   const won = missing === 0;
@@ -195,6 +202,6 @@ export function rank(total) {
 
 export function markCalendar(s) {
   const c = CALENDAR[s.day - 1];
-  if (c) s.marks[c.id] = 'x';
+  if (c) s.marks[c.id] = s.marks[c.id] === 'o' ? 'ox' : 'x';
 }
 export function goalById(n) { return GOALS[n - 1]; }

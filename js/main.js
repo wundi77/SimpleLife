@@ -1,10 +1,13 @@
 import {
-  FARM, FARM_AREA, MINES, MINES_AREA, LAKE, LAKE_AREA, TOWN_AREA, TOWN_DIE, TOWNSFOLK,
+  FARM, FARM_AREA, FARM_COL, MINES, MINES_AREA, LAKE, LAKE_AREA, TOWN_AREA, TOWN_DIE, TOWNSFOLK,
   SHOP, TOOLS, GOALS, RES, POND, MUSEUM, MINE_COL_DIE, MINE_ROW_DIE, allSpots,
+  SHEETS, SHEET, SHEET_KEY, SHEET_W, SHEET_H, FESTIVAL, useSheet,
 } from './board.js';
 import * as R from './rules.js';
 import { Overlay, dieFaceHtml } from './overlay.js';
-import { storedSheet, storeSheet, clearSheet, openSheet, renderSheet } from './pdfsheet.js';
+import {
+  storedSheet, storeSheet, storedVariants, detectVariant, openSheet, renderSheet,
+} from './pdfsheet.js';
 
 // ================================================================ DOM
 const $ = (sel) => document.querySelector(sel);
@@ -15,9 +18,12 @@ const promptEl = $('#prompt');
 const toastEl = $('#toast');
 const dlg = $('#dlg');
 
-const SAVE_KEY = 'asl-game-v1';
 const SCORE_KEY = 'asl-scores-v1';
-const SPOTS = allSpots();
+const VARIANT_KEY = 'asl-variant';
+// Spielstand je Bogen (Klassik behält den alten Schlüssel)
+const saveKey = () => (SHEET_KEY === 'classic' ? 'asl-game-v1' : `asl-game-v1-${SHEET_KEY}`);
+const spotsList = () => allSpots();
+const carrotIcon = () => RES.carrot.icon;
 
 // ================================================================ Zustand
 let S = null; // Spielzustand
@@ -32,12 +38,12 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function save() {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ S, history: history.slice(-40) }));
+    localStorage.setItem(saveKey(), JSON.stringify({ S, history: history.slice(-40) }));
   } catch { /* Speicher voll – ignorieren */ }
 }
 function load() {
   try {
-    const raw = JSON.parse(localStorage.getItem(SAVE_KEY));
+    const raw = JSON.parse(localStorage.getItem(saveKey()));
     if (raw && raw.S && raw.S.v === 1) { S = raw.S; history = raw.history || []; return true; }
   } catch { /* defekt */ }
   return false;
@@ -79,7 +85,7 @@ function renderTrays() {
   } else if (guided) {
     reroll.hidden = false;
     const n = [...selected].filter((id) => avail.some((d) => d.id === id)).length;
-    reroll.textContent = n ? `🥕 ${n} neu würfeln` : '🥕 Alle neu würfeln';
+    reroll.textContent = n ? `${carrotIcon()} ${n} neu würfeln` : `${carrotIcon()} Alle neu würfeln`;
     reroll.disabled = busy || !avail.length || R.have(S, 'carrot') < 1;
   } else {
     reroll.hidden = false;
@@ -126,7 +132,13 @@ function renderTop() {
 }
 
 function render() {
-  if (!S) return;
+  if (!S) {
+    overlay.render({ marks: {} });
+    overlay.clearHotspots();
+    renderTrays();
+    renderTop();
+    return;
+  }
   const sheetDice = [...flowDice];
   if (S.townDie) sheetDice.push({ ...TOWN_DIE, size: 100, value: Math.max(1, S.townDie.value), cls: 'town' });
   overlay.render(S, {
@@ -162,7 +174,7 @@ function gridHotspots(append) {
   // Hilfsansicht: zeigt alle bekannten Felder (zur Kontrolle der Ausrichtung)
   const g = overlay.gHot;
   if (!append) g.replaceChildren();
-  for (const sp of SPOTS) {
+  for (const sp of spotsList()) {
     const r = sp.r || (sp.s || 60) / 2;
     const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
     c.setAttribute('cx', sp.x); c.setAttribute('cy', sp.y); c.setAttribute('r', r);
@@ -176,7 +188,7 @@ const CYCLE = {
   mine: ['', 'x'], lake: ['', 'o', 'x', 'v'], gift: ['', 'x'],
 };
 function freeHotspots() {
-  const list = SPOTS.map((sp) => ({ key: sp.id, x: sp.x, y: sp.y, r: Math.max(sp.r || (sp.s || 60) / 2, 40), cls: 'free', sp }));
+  const list = spotsList().map((sp) => ({ key: sp.id, x: sp.x, y: sp.y, r: Math.max(sp.r || (sp.s || 60) / 2, 40), cls: 'free', sp }));
   overlay.setHotspots(list, (h) => {
     const seq = CYCLE[h.sp.kind] || ['', 'v'];
     const cur = S.marks[h.sp.id] || '';
@@ -206,7 +218,10 @@ function choose({ text, hot = [], buttons = [], dice = null }) {
     }
     const bb = promptEl.querySelector('.prompt-buttons');
     bb.replaceChildren();
+    let finished = false;
     const done = (res) => {
+      if (finished) return; // doppelter Klick / veralteter Button
+      finished = true;
       promptEl.hidden = true;
       overlay.clearHotspots();
       resolve(res);
@@ -261,6 +276,12 @@ async function startDay() {
   S.dice.forEach((d) => { d.where = 'avail'; });
   selected.clear();
   busy = true;
+  if (FESTIVAL && S.festivalOn && S.day === FESTIVAL.day && S.festival == null) {
+    S.dice.forEach((d) => { d.where = 'used'; });
+    render();
+    await flowFestival();
+    S.dice.forEach((d) => { d.where = 'avail'; });
+  }
   await rollDice(S.dice, false);
   busy = false;
   R.log(S, `Tag ${S.day} beginnt.`);
@@ -287,10 +308,13 @@ function endGame() {
   const counts = S.relaxed || sc.won;
   if (counts && !S.scoreSaved) {
     const list = JSON.parse(localStorage.getItem(SCORE_KEY) || '[]');
-    const key = goalKey(S.goals, S.relaxed);
-    const same = list.filter((e) => goalKey(e.goals, e.relaxed) === key);
+    const key = goalKey(S.goals, S.relaxed, S.festivalOn);
+    const same = list.filter((e) => sheetOf(e) === SHEET_KEY && goalKey(e.goals, e.relaxed, e.festival) === key);
     S.prevBest = same.length ? Math.max(...same.map((e) => e.total)) : null;
-    list.push({ date: Date.now(), total: sc.total, goals: S.goals, relaxed: S.relaxed, won: sc.won });
+    list.push({
+      date: Date.now(), total: sc.total, goals: S.goals, relaxed: S.relaxed, won: sc.won,
+      sheet: SHEET_KEY, festival: !!S.festivalOn,
+    });
     list.sort((a, b) => b.total - a.total);
     localStorage.setItem(SCORE_KEY, JSON.stringify(list.slice(0, 200)));
     S.scoreSaved = true;
@@ -315,8 +339,9 @@ function showResult() {
       <table class="score">
         <tr><td>❤️ Herzen</td><td>${p.heart}</td><td>💎 Diamanten</td><td>${p.diamond}</td></tr>
         <tr><td>⬆️ Werkzeuge</td><td>${p.tool}</td><td>🪙 Münzen</td><td>${p.coin}</td></tr>
-        <tr><td>💀 Monster</td><td>${p.skull}</td><td>🥕 Karotten</td><td>${p.carrot}</td></tr>
+        <tr><td>${RES.skull.icon} ${RES.skull.plural}</td><td>${p.skull}</td><td>${RES.carrot.icon} ${RES.carrot.plural}</td><td>${p.carrot}</td></tr>
         <tr><td>🏛️ Museum</td><td>${p.museum}</td><td>🐟 Teich</td><td>${p.pond}</td></tr>
+        ${p.festival != null ? `<tr><td>🎪 ${FESTIVAL.name}</td><td>${p.festival}</td><td></td><td></td></tr>` : ''}
         ${sc.penalty ? `<tr><td>Offene Ziele</td><td>−${sc.penalty}</td><td></td><td></td></tr>` : ''}
         <tr class="sum"><td colspan="3">Gesamt</td><td>${sc.total}</td></tr>
       </table>
@@ -399,7 +424,7 @@ function afterAction() {
   if (!diceIn('avail').length && !S.townDie) toast('Keine Würfel mehr – „Tag beenden“ tippen.');
 }
 
-function carrotBtn(label = '🥕 Neu würfeln (−1 Karotte)') {
+function carrotBtn(label = `${carrotIcon()} Neu würfeln (−1 ${RES.carrot.name})`) {
   return { key: 'reroll', label, disabled: R.have(S, 'carrot') < 1, small: true };
 }
 
@@ -408,7 +433,7 @@ async function flowFarm(d) {
   const cols = R.farmValidColumns(S, d.value);
   const res = await choose({
     text: `<b>Farm</b> – Spalte wählen für Würfel ${d.value}${d.value === 6 ? ' (6 = beliebige Spalte)' : ''}.`,
-    hot: cols.map((c) => ({ key: c.col, col: c, rect: { x: c.x - 60, y: 440, w: 120, h: 490 }, cls: 'pick' })),
+    hot: cols.map((c) => ({ key: c.col, col: c, rect: { x: c.x - 60, y: FARM_COL.y, w: 120, h: FARM_COL.h }, cls: 'pick' })),
     buttons: [{ key: 'cancel', label: 'Abbrechen' }],
   });
   if (!res.hot) return false;
@@ -515,7 +540,7 @@ async function flowMines(d1, d2) {
     if (res.hot) { cell = res.hot.cell; break; }
     if (res.btn === 'reroll') {
       const which = await choose({
-        text: 'Welche Würfel neu würfeln? (kostet 1 Karotte)',
+        text: `Welche Würfel neu würfeln? (kostet 1 ${RES.carrot.name})`,
         dice: [{ value: d1.value, label: 'A' }, { value: d2.value, label: 'B' }],
         buttons: [{ key: 'both', label: 'Beide', primary: true }, { key: 'a', label: 'Nur A' }, { key: 'b', label: 'Nur B' }, { key: 'no', label: 'Doch nicht' }],
       });
@@ -562,6 +587,33 @@ async function fight(d, k, total) {
   }
 }
 
+// ---------------------------------------------------------------- Festival (Halloween: Kürbisfest)
+async function flowFestival() {
+  const F = FESTIVAL;
+  const c = RES.carrot;
+  let n = 0;
+  const card = () => `<div class="fest-card"><div class="fest-title">🎪 ${F.name}</div>
+    <div class="fest-boxes">${Array.from({ length: F.boxes }, (_, i) => `<span class="${i < n ? 'on' : ''}">${i < n ? '✓' : ''}</span>`).join('')}</div>
+    <div class="fest-task">${F.task}</div></div>`;
+  for (;;) {
+    const res = await choose({
+      text: `${card()}<b>Tag ${F.day}: ${F.name}!</b> Je Feld 1 ${c.icon} abgeben. Alle ${F.boxes} Felder: +1 ${c.icon} zurück. Wertung: ${F.pointsEach} Punkte je Haken.`,
+      buttons: [
+        { key: 'add', label: `Feld abhaken (−1 ${c.icon})`, disabled: n >= F.boxes || R.have(S, 'carrot') < 1 },
+        { key: 'undo', label: '↶', small: true, hidden: n === 0 },
+        { key: 'done', label: n ? 'Fertig' : 'Nicht teilnehmen', primary: true },
+      ],
+    });
+    if (res.btn === 'add') { R.lose(S, 'carrot'); n++; render(); continue; }
+    if (res.btn === 'undo') { R.unlose(S, 'carrot'); n--; render(); continue; }
+    break;
+  }
+  S.festival = n;
+  if (n === F.boxes) { R.gain(S, 'carrot'); toast(`🎃 Riesenkürbis! +1 ${c.name}`, 3500); }
+  else if (n) toast(`${F.name}: ${n} Haken = ${n * F.pointsEach} Punkte`);
+  R.log(S, `${F.name}: ${n} Haken`);
+}
+
 // ---------------------------------------------------------------- Stadt
 async function flowTown(d) {
   S.townDie = { value: d.value, start: d.value };
@@ -575,8 +627,8 @@ async function flowTown(d) {
     const btns = [];
     for (const t of TOWNSFOLK) {
       if (R.canGive(S, t)) {
-        hot.push({ key: `give-${t.key}`, act: () => R.give(S, t) ? `💛 ${t.name} ist jetzt befreundet! Geschenk erhalten.` : `${t.name} freut sich über ${t.cost} Blume${t.cost > 1 ? 'n' : ''}.`, rect: t.area, cls: 'pick soft', label: `${t.name}: ${t.cost} Blume(n) schenken` });
-        btns.push({ key: `give-${t.key}`, label: `🌼→ ${t.name}`, small: true });
+        hot.push({ key: `give-${t.key}`, act: () => R.give(S, t) ? `💛 ${t.name} ist jetzt befreundet! Geschenk erhalten.` : `${t.name} freut sich über ${t.cost} ${t.cost > 1 ? RES.flower.plural : RES.flower.name}.`, rect: t.area, cls: 'pick soft', label: `${t.name}: ${t.cost} ${RES.flower.plural} schenken` });
+        btns.push({ key: `give-${t.key}`, label: `${RES.flower.icon}→ ${t.name}`, small: true });
       }
     }
     SHOP.buy.forEach((b) => {
@@ -624,7 +676,7 @@ async function flowTown(d) {
   return actions > 0;
 }
 
-// ---------------------------------------------------------------- Neu würfeln (Karotte)
+// ---------------------------------------------------------------- Neu würfeln (Karotte bzw. Kürbis)
 async function rerollTray() {
   if (busy || !S || S.phase !== 'day') return;
   const avail = diceIn('avail');
@@ -637,7 +689,7 @@ async function rerollTray() {
     save(); render();
     return;
   }
-  if (R.have(S, 'carrot') < 1) { toast('Keine Karotte zum Neuwürfeln.'); return; }
+  if (R.have(S, 'carrot') < 1) { toast(`Kein(e) ${RES.carrot.name} zum Neuwürfeln.`); return; }
   let list = avail.filter((d) => selected.has(d.id));
   if (!list.length) list = avail;
   if (!list.length) return;
@@ -648,7 +700,7 @@ async function rerollTray() {
   busy = false;
   selected.clear();
   save(); render();
-  toast(`−1 🥕 · neu: ${list.map((d) => d.value).join(' · ')}`);
+  toast(`−1 ${carrotIcon()} · neu: ${list.map((d) => d.value).join(' · ')}`);
 }
 
 // ================================================================ Neues Spiel
@@ -661,13 +713,20 @@ async function newGameDialog() {
           <select id="optGoals"><option value="1">1 Ziel</option><option value="2">2 Ziele</option><option value="3">3 Ziele</option><option value="6">Alle 6 (Sandbox)</option></select>
         </label>
         <label class="check"><input type="checkbox" id="optRelaxed"> Entspannt-Variante (man kann nicht verlieren, −10 Punkte je offenem Ziel)</label>
+        ${FESTIVAL ? `<label class="check"><input type="checkbox" id="optFestival" checked> ${FESTIVAL.name} an Tag ${FESTIVAL.day} (optionale Bonuspunkte)</label>` : ''}
       </div>`,
     buttons: [{ key: 'cancel', label: 'Abbrechen' }, { key: 'go', label: 'Ziel auswürfeln', primary: true }],
-    read: () => ({ goals: Number($('#optGoals').value), relaxed: $('#optRelaxed').checked }),
+    read: () => ({
+      goals: Number($('#optGoals').value),
+      relaxed: $('#optRelaxed').checked,
+      festival: !!FESTIVAL && $('#optFestival').checked,
+    }),
   });
   if (!k || k.key !== 'go') return;
   if (S && S.phase !== 'setup') history = [];
   S = R.newGame({ goalCount: k.values.goals, relaxed: k.values.relaxed });
+  S.sheet = SHEET_KEY;
+  if (k.values.festival) { S.festivalOn = true; S.marks[`cal-${FESTIVAL.day}`] = 'o'; }
   S.dice = Array.from({ length: 5 }, (_, i) => ({ id: `d${i + 1}`, value: i + 1, where: 'used' }));
   history = [];
   selected.clear();
@@ -721,16 +780,18 @@ function showDialog({ title, html, buttons, read }) {
   });
 }
 
-function goalKey(goals, relaxed) {
-  return `${[...goals].sort((a, b) => a - b).join('-')}${relaxed ? 'r' : ''}`;
+function goalKey(goals, relaxed, festival) {
+  return `${[...goals].sort((a, b) => a - b).join('-')}${relaxed ? 'r' : ''}${festival ? 'f' : ''}`;
 }
+const sheetOf = (e) => e.sheet || 'classic';
 
 function showScores() {
-  const list = JSON.parse(localStorage.getItem(SCORE_KEY) || '[]');
+  const all = JSON.parse(localStorage.getItem(SCORE_KEY) || '[]');
+  const list = all.filter((e) => sheetOf(e) === SHEET_KEY);
   // Gruppiert nach Ziel-Kombination – so vergleicht man Partien mit gleichen Zielen
   const groups = new Map();
   for (const e of list) {
-    const k = goalKey(e.goals, e.relaxed);
+    const k = goalKey(e.goals, e.relaxed, e.festival);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(e);
   }
@@ -738,35 +799,41 @@ function showScores() {
     .sort((a, b) => b[0].total - a[0].total)
     .map((entries) => {
       const e0 = entries[0];
-      const title = `${[...e0.goals].sort((a, b) => a - b).map((g) => GOALS[g - 1].short).join(' + ')}${e0.relaxed ? ' (entspannt)' : ''}`;
+      const title = `${[...e0.goals].sort((a, b) => a - b).map((g) => GOALS[g - 1].short).join(' + ')}${e0.relaxed ? ' (entspannt)' : ''}${e0.festival ? ` + ${FESTIVAL ? FESTIVAL.name : 'Fest'}` : ''}`;
       const rows = entries.slice(0, 5).map((e, i) => `<tr><td>${i + 1}.</td><td><b>${e.total}</b></td><td>${R.rank(e.total).title}</td><td>${new Date(e.date).toLocaleDateString('de-DE')}</td></tr>`).join('');
       return `<h3 class="sgroup">${title}</h3><table class="scores">${rows}</table>`;
     }).join('');
   showDialog({
-    title: 'Bestenliste',
-    html: list.length ? html : '<p>Noch keine gewerteten Partien.</p>',
+    title: `Bestenliste – ${SHEET.title}`,
+    html: list.length ? html : '<p>Noch keine gewerteten Partien mit diesem Bogen.</p>',
     buttons: [{ key: 'clear', label: 'Liste löschen' }, { key: 'close', label: 'Schließen', primary: true }],
   }).then(async (k) => {
     if (k === 'clear') {
-      const ok = await showDialog({ title: 'Bestenliste löschen?', html: '<p>Alle gespeicherten Ergebnisse werden entfernt.</p>', buttons: [{ key: 'no', label: 'Abbrechen' }, { key: 'yes', label: 'Löschen', primary: true }] });
-      if (ok === 'yes') localStorage.removeItem(SCORE_KEY);
+      const ok = await showDialog({ title: 'Bestenliste löschen?', html: `<p>Alle gespeicherten Ergebnisse für „${SHEET.title}“ werden entfernt.</p>`, buttons: [{ key: 'no', label: 'Abbrechen' }, { key: 'yes', label: 'Löschen', primary: true }] });
+      if (ok === 'yes') localStorage.setItem(SCORE_KEY, JSON.stringify(all.filter((e) => sheetOf(e) !== SHEET_KEY)));
     }
   });
 }
 
-const RULES_HTML = `
+function rulesHtml() {
+  const c = RES.carrot;
+  const f = RES.flower;
+  const m = RES.skull;
+  return `
 <div class="rules">
 <p><b>Ablauf:</b> 10 Tage. Zu Beginn jedes Tages werden 5 Würfel geworfen. Würfel antippen, dann einen Ort auf dem Bogen antippen.</p>
 <ul>
-<li><b>Farm</b> (1 Würfel): Haken in eine Spalte mit passendem Würfelwert (6 = beliebig). Der oberste Haken erntet Karotte bzw. Blume.</li>
+<li><b>Farm</b> (1 Würfel): Haken in eine Spalte mit passendem Würfelwert (6 = beliebig). Der oberste Haken erntet ${c.name} bzw. ${f.name}.</li>
 <li><b>See</b> (1 Würfel): 1–2 / 3–4 / 5–6 bestimmt die Spalte. Ziel wählen, Würfel wird neu geworfen: ≥ Zeilenwert = Fang. 1. Fehlversuch Kreis, 2. Kreuz.</li>
-<li><b>Minen</b> (2 Würfel): beide neu würfeln, einer ist Spalte, einer Zeile. Feld wird gestrichen, Inhalt gewonnen. Monster: Treffer ab 5.</li>
-<li><b>Stadt</b> (1 Würfel): Würfelwert = Anzahl Aktionen. Blumen verschenken, im Laden kaufen/verkaufen, Werkzeuge für 2 Steine aufrüsten.</li>
-<li><b>Neu würfeln:</b> jederzeit 1 Karotte abgeben, um beliebige geworfene Würfel neu zu würfeln.</li>
+<li><b>Minen</b> (2 Würfel): beide neu würfeln, einer ist Spalte, einer Zeile. Feld wird gestrichen, Inhalt gewonnen. ${m.plural}: Treffer ab 5.</li>
+<li><b>Stadt</b> (1 Würfel): Würfelwert = Anzahl Aktionen. ${f.plural} verschenken, im Laden kaufen/verkaufen, Werkzeuge für 2 Steine aufrüsten.</li>
+<li><b>Neu würfeln:</b> jederzeit 1 ${c.name} abgeben, um beliebige geworfene Würfel neu zu würfeln.</li>
+${FESTIVAL ? `<li><b>${FESTIVAL.name}</b> (optional, Beginn von Tag ${FESTIVAL.day}): ${FESTIVAL.text}</li>` : ''}
 </ul>
-<p><b>Wertung:</b> ❤️ 5 · 💎 5 · ⬆️ 3 · 🪙 2 · 🥕 1 · besiegtes Monster +2, entkommenes −2 · Museum 3/8/15/25 · Teich: Summe der Fische. Gewertet wird nur, wenn alle Ziele erfüllt sind.</p>
+<p><b>Wertung:</b> ❤️ 5 · 💎 5 · ⬆️ 3 · 🪙 2 · ${c.icon} 1 · besiegte(r) ${m.name} +2, entkommen −2 · Museum 3/8/15/25 · Teich: Summe der Fische. Gewertet wird nur, wenn alle Ziele erfüllt sind.</p>
 <p><b>Stift-Modus:</b> Freies Markieren wie mit dem Bleistift – zum Korrigieren oder um ganz ohne Regelhilfe zu spielen. Antippen wechselt Haken/Kreis/Kreuz.</p>
 </div>`;
+}
 
 async function menu() {
   const k = await showDialog({
@@ -783,32 +850,93 @@ async function menu() {
   });
   if (k === 'new') newGameDialog();
   if (k === 'scores') showScores();
-  if (k === 'rules') showDialog({ title: 'Kurzregeln', html: RULES_HTML, buttons: [{ key: 'ok', label: 'OK', primary: true }] });
+  if (k === 'rules') showDialog({ title: `Kurzregeln – ${SHEET.title}`, html: rulesHtml(), buttons: [{ key: 'ok', label: 'OK', primary: true }] });
   if (k === 'grid') { showGrid = !showGrid; render(); }
-  if (k === 'sheet') { await clearSheet(); location.reload(); }
+  if (k === 'sheet') showChooser();
 }
 
-// ================================================================ Bogen laden
-async function loadSheetBytes(bytes, name) {
+// ================================================================ Bogen laden / wählen
+async function activate(variant, bytes) {
+  useSheet(variant);
+  localStorage.setItem(VARIANT_KEY, variant);
+  document.body.dataset.sheet = variant;
+  document.body.dataset.orient = SHEET.orientation;
+  S = null;
+  history = [];
+  selected.clear();
+  flowDice = [];
   const info = await openSheet(bytes);
   $('#welcome').hidden = true;
   $('#app').hidden = false;
+  lastW = 0;
+  render();
   await layoutSheet(true);
   if (info.warnings.length) toast(info.warnings.join(' '), 7000);
-  return info;
+  start();
 }
 
-async function onFile(file) {
+// Liest eine PDF, erkennt den Bogen und speichert ihn unter dieser Variante.
+async function onFile(file, expected) {
   if (!file) return;
+  $('#welcomeError').textContent = '';
   const bytes = await file.arrayBuffer();
   try {
-    await loadSheetBytes(bytes, file.name);
-    await storeSheet({ name: file.name, bytes, added: Date.now() });
-    start();
+    const variant = await detectVariant(bytes);
+    if (!variant || !SHEETS[variant]) {
+      $('#welcomeError').textContent = variant === 'winter'
+        ? 'Das ist der Winter-Bogen – der wird noch nicht unterstützt.'
+        : 'Diese PDF sieht nicht nach einem bekannten „A Simple Life“-Bogen aus.';
+      return;
+    }
+    if (expected && expected !== variant) toast(`Erkannt als „${SHEETS[variant].title}“.`, 4000);
+    await storeSheet(variant, { name: file.name, bytes, added: Date.now() });
+    await activate(variant, bytes);
   } catch (e) {
     console.error(e);
     $('#welcomeError').textContent = 'Die Datei konnte nicht als PDF geöffnet werden.';
   }
+}
+
+let pickFor = null;
+async function showChooser() {
+  if (busy) return;
+  const have = await storedVariants();
+  const list = $('#sheetList');
+  list.replaceChildren();
+  const variants = [...Object.values(SHEETS), { key: 'winter', title: 'Winter', subtitle: 'Hochformat · eigene Regeln', soon: true }];
+  for (const v of variants) {
+    const card = document.createElement('div');
+    card.className = `sheet-card${have.includes(v.key) ? ' ready' : ''}${v.soon ? ' soon' : ''}`;
+    card.innerHTML = `<div class="sc-thumb ${v.orientation || 'portrait'}">${v.key === 'halloween' ? '🎃' : v.key === 'winter' ? '❄️' : '🥕'}</div>
+      <div class="sc-text"><b>${v.title}</b><span>${v.subtitle}</span>
+      <small>${v.soon ? 'in Arbeit' : (have.includes(v.key) ? '✓ Bogen geladen' : 'PDF noch nicht geladen')}</small></div>`;
+    if (!v.soon) {
+      const play = document.createElement('button');
+      play.className = 'primary small';
+      play.textContent = have.includes(v.key) ? 'Spielen' : 'PDF wählen';
+      play.addEventListener('click', async () => {
+        if (have.includes(v.key)) {
+          const rec = await storedSheet(v.key);
+          await activate(v.key, rec.bytes);
+        } else {
+          pickFor = v.key;
+          $('#fileInput').click();
+        }
+      });
+      card.appendChild(play);
+      if (have.includes(v.key)) {
+        const repl = document.createElement('button');
+        repl.className = 'link';
+        repl.textContent = 'PDF ersetzen';
+        repl.addEventListener('click', () => { pickFor = v.key; $('#fileInput').click(); });
+        card.appendChild(repl);
+      }
+    }
+    list.appendChild(card);
+  }
+  $('#welcomeBack').hidden = !S;
+  $('#app').hidden = true;
+  $('#welcome').hidden = false;
 }
 
 let lastW = 0;
@@ -816,7 +944,7 @@ async function layoutSheet(force) {
   const wrap = $('#boardWrap');
   const availW = wrap.clientWidth - 8;
   const availH = wrap.clientHeight - 8;
-  const ratio = 4000 / 2831;
+  const ratio = SHEET_W / SHEET_H;
   const w = Math.floor(Math.min(availW, availH * ratio));
   if (w < 50) return; // noch nicht sichtbar – ResizeObserver ruft erneut auf
   sheetEl.style.width = `${w}px`;
@@ -868,8 +996,8 @@ function bind() {
     }
     await endDay();
   });
-  $('#filePick').addEventListener('click', () => $('#fileInput').click());
-  $('#fileInput').addEventListener('change', (e) => onFile(e.target.files[0]));
+  $('#fileInput').addEventListener('change', (e) => { onFile(e.target.files[0], pickFor); e.target.value = ''; });
+  $('#welcomeBack').addEventListener('click', () => { $('#welcome').hidden = true; $('#app').hidden = false; layoutSheet(true); });
   const drop = $('#welcome');
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('drag'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
@@ -886,21 +1014,22 @@ async function init() {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }
   try {
-    const rec = await storedSheet();
+    const variant = SHEETS[localStorage.getItem(VARIANT_KEY)] ? localStorage.getItem(VARIANT_KEY) : 'classic';
+    const rec = await storedSheet(variant);
     if (rec && rec.bytes) {
-      await loadSheetBytes(rec.bytes, rec.name);
-      start();
+      await activate(variant, rec.bytes);
       return;
     }
   } catch (e) {
     console.error(e);
   }
-  $('#welcome').hidden = false;
+  showChooser();
 }
 
 // Für Tests/Debugging
 window.ASL = {
-  get state() { return S; }, loadSheetBytes, start, render,
+  get state() { return S; }, activate, start, render, showChooser,
+  async loadFile(bytes, name = 'test.pdf') { await onFile(new File([bytes], name)); },
   grid() { showGrid = !showGrid; render(); },
 };
 

@@ -20,12 +20,12 @@
     <div class="welcome-card">
       <div class="logo">🎲🥕</div>
       <h1>A Simple Life <small>digital</small></h1>
-      <p>Diese App spielt das Roll &amp; Write <b>„A Simple Life“</b> von Clint Ghosn auf deinem eigenen Original-Spielbogen.
-        Der Bogen ist nicht enthalten – wähle einmalig die PDF <i>„A Simple Life Landscape Sheets – v1.3.4.pdf“</i>.
-        Sie wird nur auf diesem Gerät gespeichert.</p>
-      <button id="filePick" class="primary big">Spielbogen-PDF wählen</button>
-      <p class="hint">… oder die Datei hierher ziehen.</p>
+      <p>Spiele das Roll &amp; Write <b>„A Simple Life“</b> von Clint Ghosn auf deinem eigenen Original-Spielbogen.
+        Die Bögen sind nicht enthalten – wähle je Bogen einmalig die PDF. Sie wird nur auf diesem Gerät gespeichert.</p>
+      <div id="sheetList" class="sheet-list"></div>
+      <p class="hint">Du kannst eine Bogen-PDF auch einfach hierher ziehen – sie wird automatisch erkannt.</p>
       <p id="welcomeError" class="error"></p>
+      <button id="welcomeBack" class="small" hidden>↩ Zurück zum Spiel</button>
       <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
     </div>
   </section>

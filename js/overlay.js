@@ -1,10 +1,16 @@
 // Zeichnet alle Markierungen als SVG-Ebene über den Original-Bogen.
 import {
-  SHEET_W, SHEET_H, allSpots, MINES, LAKE, SCORE_BOX, PRINTED,
+  SHEET_W, SHEET_H, SHEET_KEY, allSpots, SCORE_BOX, PRINTED,
 } from './board.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const SPOTS = new Map(allSpots().map((s) => [s.id, s]));
+// Feldpositionen des aktiven Bogens (wird beim Bogenwechsel neu berechnet)
+let spotsKey = null;
+let SPOTS = new Map();
+function spots() {
+  if (spotsKey !== SHEET_KEY) { SPOTS = new Map(allSpots().map((s) => [s.id, s])); spotsKey = SHEET_KEY; }
+  return SPOTS;
+}
 
 function el(name, attrs = {}, parent) {
   const e = document.createElementNS(NS, name);
@@ -54,7 +60,7 @@ function drawCross(g, x, y, r, id) {
 }
 
 export function drawMark(g, id, mark) {
-  const sp = SPOTS.get(id);
+  const sp = spots().get(id);
   if (!sp || !mark) return;
   const r = sizeOf(sp);
   const { x, y } = sp;
@@ -87,7 +93,6 @@ export function dieFaceHtml(value) {
 export class Overlay {
   constructor(svg) {
     this.svg = svg;
-    svg.setAttribute('viewBox', `0 0 ${SHEET_W} ${SHEET_H}`);
     svg.setAttribute('preserveAspectRatio', 'none');
     this.gMarks = el('g', { class: 'layer-marks' }, svg);
     this.gExtra = el('g', { class: 'layer-extra' }, svg);
@@ -95,6 +100,7 @@ export class Overlay {
   }
 
   render(state, extra = {}) {
+    this.svg.setAttribute('viewBox', `0 0 ${SHEET_W} ${SHEET_H}`);
     this.gMarks.replaceChildren();
     this.gExtra.replaceChildren();
     for (const [id, m] of Object.entries(state.marks)) drawMark(this.gMarks, id, m);
@@ -107,6 +113,7 @@ export class Overlay {
       const sc = extra.score;
       const put = (key, val, big) => {
         const p = SCORE_BOX[key];
+        if (!p) return;
         const t = el('text', { x: p.x, y: p.y + (big ? 30 : 22), class: big ? 'score-total' : 'score-num' }, this.gExtra);
         t.textContent = String(val);
       };
@@ -138,5 +145,3 @@ export class Overlay {
   clearHotspots() { this.gHot.replaceChildren(); }
 }
 
-export function mineRect(cell) { return { x: cell.x - cell.w / 2, y: cell.y - cell.h / 2, w: cell.w, h: cell.h }; }
-export { MINES, LAKE, SPOTS };
