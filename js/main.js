@@ -265,6 +265,7 @@ function choose({ text, hot = [], buttons = [], dice = null }) {
       bb.appendChild(btn);
     }
     overlay.setHotspots(hot, (h) => done({ hot: h }));
+    if (hot.length) requestAnimationFrame(revealHotspots);
     renderTop();
     renderTrays();
   });
@@ -1002,12 +1003,24 @@ async function showChooser() {
 }
 
 let lastW = 0;
+// Zoom: 1 = ganzer Bogen sichtbar, 2 = halbe Bogenhöhe sichtbar (scrollbar)
+let zoom = Number(localStorage.getItem('asl-zoom')) === 2 ? 2 : 1;
 async function layoutSheet(force) {
-  const wrap = $('#boardWrap');
+  const wrap = $('#sheetScroll');
   const availW = wrap.clientWidth - 8;
   const availH = wrap.clientHeight - 8;
   const ratio = SHEET_W / SHEET_H;
-  const w = Math.floor(Math.min(availW, availH * ratio));
+  const fit = Math.min(availW, availH * ratio);
+  let w = fit;
+  if (zoom === 2) {
+    // höchstens halbe Bogenhöhe sichtbar, höchstens doppelte Größe
+    w = Math.min(availH * 2 * ratio, fit * 2);
+    // Hochformat: lieber nicht seitlich scrollen müssen
+    // (außer die Breite ist ohnehin schon ausgeschöpft – z. B. iPad hochkant)
+    if (ratio < 1 && Math.max(fit, availW) > fit * 1.15) w = Math.min(w, availW);
+    w = Math.max(fit, w);
+  }
+  w = Math.floor(w);
   if (w < 50) return; // noch nicht sichtbar – ResizeObserver ruft erneut auf
   sheetEl.style.width = `${w}px`;
   sheetEl.style.height = `${Math.floor(w / ratio)}px`;
@@ -1015,6 +1028,44 @@ async function layoutSheet(force) {
     lastW = w;
     await renderSheet(canvas, w);
   }
+}
+
+async function setZoom(z) {
+  const sc = $('#sheetScroll');
+  // Mittelpunkt des sichtbaren Ausschnitts merken und danach wiederherstellen
+  const fx = (sc.scrollLeft + sc.clientWidth / 2) / Math.max(1, sc.scrollWidth);
+  const fy = (sc.scrollTop + sc.clientHeight / 2) / Math.max(1, sc.scrollHeight);
+  zoom = z;
+  localStorage.setItem('asl-zoom', String(z));
+  updateZoomBtn();
+  await layoutSheet(true);
+  sc.scrollLeft = fx * sc.scrollWidth - sc.clientWidth / 2;
+  sc.scrollTop = fy * sc.scrollHeight - sc.clientHeight / 2;
+}
+function updateZoomBtn() {
+  const b = $('#btnZoom');
+  b.textContent = zoom === 2 ? '🔍－' : '🔍＋';
+  b.title = zoom === 2 ? 'Ganzen Bogen zeigen (Taste −)' : 'Bogen vergrößern (Taste +)';
+  b.classList.toggle('active', zoom === 2);
+}
+// Bei Zoom: Auswahlfelder eines Ablaufs in den sichtbaren Bereich holen
+function revealHotspots() {
+  if (zoom !== 2) return;
+  const nodes = [...overlay.gHot.children];
+  if (!nodes.length) return;
+  const sc = $('#sheetScroll');
+  const view = sc.getBoundingClientRect();
+  const boxes = nodes.map((n) => n.getBoundingClientRect());
+  if (boxes.some((r) => r.top >= view.top && r.bottom <= view.bottom && r.left >= view.left && r.right <= view.right)) return;
+  const top = Math.min(...boxes.map((r) => r.top));
+  const bottom = Math.max(...boxes.map((r) => r.bottom));
+  const left = Math.min(...boxes.map((r) => r.left));
+  const right = Math.max(...boxes.map((r) => r.right));
+  sc.scrollBy({
+    top: (top + bottom) / 2 - (view.top + view.height / 2),
+    left: (left + right) / 2 - (view.left + view.width / 2),
+    behavior: 'smooth',
+  });
 }
 
 function start() {
@@ -1048,6 +1099,13 @@ function bind() {
       : 'Geführter Modus: Würfel wählen, dann Ort antippen.', 4000);
   });
   $('#btnMenu').addEventListener('click', menu);
+  $('#btnZoom').addEventListener('click', () => setZoom(zoom === 2 ? 1 : 2));
+  updateZoomBtn();
+  document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || dlg.open || $('#app').hidden) return;
+    if ((e.key === '+' || e.key === '=') && zoom !== 2) setZoom(2);
+    if ((e.key === '-' || e.key === '_') && zoom !== 1) setZoom(1);
+  });
   $('#btnReroll').addEventListener('click', rerollTray);
   $('#btnEndDay').addEventListener('click', async () => {
     if (S.phase !== 'day' || busy) return;
@@ -1065,7 +1123,7 @@ function bind() {
   drop.addEventListener('dragleave', () => drop.classList.remove('drag'));
   drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('drag'); onFile(e.dataTransfer.files[0]); });
   let rt;
-  new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => layoutSheet(lastW === 0), 120); }).observe($('#boardWrap'));
+  new ResizeObserver(() => { clearTimeout(rt); rt = setTimeout(() => layoutSheet(lastW === 0), 120); }).observe($('#sheetScroll'));
 }
 
 async function init() {

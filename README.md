@@ -30,6 +30,9 @@ Bogen getrennt gespeichert. Hochformat-Bögen spielt man am iPad am besten hochk
   1 Karotte ist jederzeit möglich (Würfelleiste oder im Ablauf).
 - **Stift-Modus**: freies Markieren wie mit dem Bleistift (Haken/Kreis/Kreuz per
   Antippen) und freie Würfel. Ideal zum Korrigieren – danach im geführten Modus weiterspielen.
+- **Zoom** (🔍＋/🔍－ oder Taste +/−): ganzer Bogen oder halbe Bogenhöhe, dann scrollbar.
+  Hochformat-Bögen werden dabei höchstens bildschirmbreit (kein Seitwärts-Scrollen); bei
+  Abläufen scrollt die App die Auswahlfelder automatisch ins Bild.
 - **Rückgängig** für jede Aktion (in der Stadt auch einzelne Unteraktionen).
 - **Ziele** werden ausgewürfelt (1, 2, 3 oder alle 6) und automatisch abgehakt.
 - **Wertung** am Ende direkt in die Felder des Bogens geschrieben, mit Rangstufe.

@@ -40,6 +40,7 @@
       </div>
       <div class="actions">
         <button id="btnUndo" title="Letzte Aktion rückgängig">↶ Rückgängig</button>
+        <button id="btnZoom" title="Bogen vergrößern (Taste +/−)">🔍＋</button>
         <button id="btnMode" title="Freies Markieren">✎ Stift</button>
         <button id="btnMenu" title="Menü">☰</button>
       </div>
@@ -53,9 +54,11 @@
       </aside>
 
       <section class="board-wrap" id="boardWrap">
-        <div class="sheet" id="sheet">
-          <canvas id="sheetCanvas"></canvas>
-          <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        <div class="sheet-scroll" id="sheetScroll">
+          <div class="sheet" id="sheet">
+            <canvas id="sheetCanvas"></canvas>
+            <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+          </div>
         </div>
         <div class="prompt" id="prompt" hidden>
           <div class="prompt-text"></div>
