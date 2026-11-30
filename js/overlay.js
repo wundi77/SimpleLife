@@ -28,8 +28,11 @@ function sizeOf(sp) {
   return (sp.s || 60) / 2;
 }
 
-function drawCheck(g, x, y, r, id) {
-  const j = jitter(id, r * 0.2);
+function drawCheck(g, x0, y0, r, id) {
+  // Die Haken-Form ist asymmetrisch: so verschieben, dass ihre Mitte im Kästchen liegt
+  const x = x0 - r * 0.1;
+  const y = y0 + r * 0.12;
+  const j = jitter(id, r * 0.12);
   el('path', {
     d: `M ${x - r * 0.75} ${y - r * 0.05 + j} L ${x - r * 0.2} ${y + r * 0.6} L ${x + r * 0.95} ${y - r * 0.85 - j}`,
     class: 'mk mk-check', 'stroke-width': Math.max(10, r * 0.32),

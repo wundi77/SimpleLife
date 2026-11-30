@@ -35,15 +35,15 @@ export const GOALS = [
 
 // ---------------------------------------------------------------- Farm
 // 10 Spalten, je 3 Kästchen (r1 = unten … r3 = oben = Ernte).
-const farmX = [1542, 1666, 1791, 1915, 2039, 2164, 2287, 2409, 2532, 2655];
-const farmY = { 1: 751, 2: 628, 3: 505 };
+const farmX = [1540, 1664, 1789, 1913, 2037, 2162, 2285, 2407, 2530, 2653];
+const farmY = { 1: 757, 2: 634, 3: 508 };
 export const FARM = farmX.map((x, i) => ({
   col: i + 1,
   value: (i % 5) + 1,
   crop: i < 5 ? 'carrot' : 'flower',
   x,
   dieY: 878,
-  boxes: [1, 2, 3].map((r) => ({ id: `farm-c${i + 1}-r${r}`, x, y: farmY[r], s: 96 })),
+  boxes: [1, 2, 3].map((r) => ({ id: `farm-c${i + 1}-r${r}`, x, y: farmY[r], s: 84 })),
 }));
 export const FARM_AREA = { x: 1440, y: 360, w: 1370, h: 640 };
 
@@ -88,12 +88,14 @@ export const POND = [
   ['shrimp', 'Garnele', 2], ['crab', 'Krabbe', 2], ['shell', 'Muschel', 3],
   ['yellow', 'Gelbfisch', 5], ['clown', 'Clownfisch', 5], ['brown', 'Braunfisch', 5],
   ['legend', 'Legendärer Fisch', 10],
-].map(([key, name, pts], i) => ({ key, name, pts, id: `pond-${key}`, x: 2410, y: 1213 + i * 85.5, s: 50 }));
+].map(([key, name, pts], i) => ({
+  key, name, pts, id: `pond-${key}`, x: 2407, y: [1208, 1300, 1392, 1475, 1559, 1648, 1738][i], s: 50,
+}));
 
 // ---------------------------------------------------------------- Museum
 export const MUSEUM = [
-  ['coral', 'Korallen-Figur', 2410, 1945], ['moai', 'Steinkopf', 2607, 1945],
-  ['egg', 'Drachenei', 2410, 2066], ['ammonite', 'Ammonit', 2607, 2066],
+  ['coral', 'Korallen-Figur', 2411, 1951], ['moai', 'Steinkopf', 2600, 1951],
+  ['egg', 'Drachenei', 2409, 2077], ['ammonite', 'Ammonit', 2600, 2077],
 ].map(([key, name, x, y]) => ({ key, name, id: `mus-${key}`, x, y, s: 50 }));
 export const MUSEUM_POINTS = [0, 3, 8, 15, 25];
 
@@ -102,14 +104,14 @@ export const TOWN_DIE = { x: 224, y: 267, s: 110 };
 export const TOWN_AREA = { x: 0, y: 0, w: 1080, h: 1820 };
 
 export const TOWNSFOLK = [
-  { key: 'lily', name: 'Lily', cost: 1, gift: 'carrot', giftY: 339, heartY: 451, heartX: [720, 843, 968] },
-  { key: 'miles', name: 'Miles', cost: 1, gift: 'stone', giftY: 561, heartY: 667, heartX: [720, 843, 968] },
-  { key: 'belle', name: 'Belle', cost: 1, gift: 'flower', giftY: 783, heartY: 883, heartX: [720, 843, 968] },
-  { key: 'harold', name: 'Harold & Nora', cost: 2, gift: 'heart', giftY: 1005, heartY: 1096, heartX: [765, 888] },
+  { key: 'lily', name: 'Lily', cost: 1, gift: 'carrot', giftY: 339, heartY: 437, heartX: [705, 828, 953] },
+  { key: 'miles', name: 'Miles', cost: 1, gift: 'stone', giftY: 561, heartY: 653, heartX: [705, 828, 953] },
+  { key: 'belle', name: 'Belle', cost: 1, gift: 'flower', giftY: 783, heartY: 869, heartX: [705, 828, 953] },
+  { key: 'harold', name: 'Harold & Nora', cost: 2, gift: 'heart', giftY: 1005, heartY: 1091, heartX: [755, 878] },
 ].map((t) => ({
   ...t,
   giftId: `ts-${t.key}-gift`, giftX: 944,
-  boxes: t.heartX.map((x, i) => ({ id: `ts-${t.key}-${i + 1}`, x, y: t.heartY, s: 52 })),
+  boxes: t.heartX.map((x, i) => ({ id: `ts-${t.key}-${i + 1}`, x, y: t.heartY, s: 58 })),
   area: { x: 410, y: t.giftY - 80, w: 640, h: t.heartY - t.giftY + 150 },
 }));
 
@@ -123,10 +125,10 @@ export const SHOP = {
 };
 
 export const TOOLS = [
-  { key: 'can', name: 'Gießkanne', loc: 'Farm', y: 1379, lv: ['+1 Haken auf der Farm', '+2 Haken auf der Farm'] },
-  { key: 'pick', name: 'Spitzhacke', loc: 'Minen', y: 1483, lv: ['±1 auf einen Minen-Würfel', '±1 auf beide Minen-Würfel'] },
-  { key: 'rod', name: 'Angel', loc: 'See', y: 1595, lv: ['+1 auf den Angel-Wurf', '+2 auf den Angel-Wurf'] },
-  { key: 'sword', name: 'Schwert', loc: 'Minen', y: 1699, lv: ['Treffer ab 4', 'Treffer ab 3'] },
+  { key: 'can', name: 'Gießkanne', loc: 'Farm', y: 1385, lv: ['+1 Haken auf der Farm', '+2 Haken auf der Farm'] },
+  { key: 'pick', name: 'Spitzhacke', loc: 'Minen', y: 1487, lv: ['±1 auf einen Minen-Würfel', '±1 auf beide Minen-Würfel'] },
+  { key: 'rod', name: 'Angel', loc: 'See', y: 1597, lv: ['+1 auf den Angel-Wurf', '+2 auf den Angel-Wurf'] },
+  { key: 'sword', name: 'Schwert', loc: 'Minen', y: 1704, lv: ['Treffer ab 4', 'Treffer ab 3'] },
 ].map((t) => ({
   ...t,
   boxes: [{ id: `bs-${t.key}-1`, x: 595, y: t.y, s: 48 }, { id: `bs-${t.key}-2`, x: 824, y: t.y, s: 48 }],
