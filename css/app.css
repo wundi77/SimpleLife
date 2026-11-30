@@ -215,3 +215,12 @@ body[data-sheet="halloween"] .brand { color: #ffae5c; }
 /* Winter */
 body[data-sheet="winter"] { --bg: #17283a; --bg2: #1f3650; }
 body[data-sheet="winter"] .brand { color: #a9dcff; }
+@media (max-width: 1100px) {
+  body[data-sheet="winter"] .invsum { gap: 2px; font-size: 12px; }
+  body[data-sheet="winter"] .inv { padding: 2px 4px; }
+  body[data-sheet="winter"] .chip { font-size: 11px; padding: 3px 7px; }
+  /* viele Inventar-Sorten: Statuszeile darf zweizeilig werden */
+  body[data-sheet="winter"] .topbar { height: auto; min-height: var(--top-h); padding-top: 5px; padding-bottom: 5px; }
+  body[data-sheet="winter"] .status { flex-wrap: wrap; row-gap: 5px; }
+  body[data-sheet="winter"] .invsum { margin-left: 0; }
+}

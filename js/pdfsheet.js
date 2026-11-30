@@ -39,11 +39,27 @@ export async function detectVariant(bytes) {
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes).slice() }).promise;
   const page = await doc.getPage(1);
   const vp = page.getViewport({ scale: 1 });
-  if (vp.width > vp.height) return 'classic';
   const text = (await page.getTextContent()).items.map((i) => i.str).join('').replace(/\s+/g, '').toLowerCase();
+  // Regelhefte aussortieren (sie liegen oft direkt neben den Bögen)
+  if (doc.numPages > 2 || /quickiconguide|quickguide|introduction/.test(text)) return 'rules';
+  if (vp.width > vp.height) return 'classic';
   if (text.includes('alloween') || text.includes('hallo') || text.includes('goblin')) return 'halloween';
-  if (text.includes('winter') || text.includes('rulesv1.4') || text.includes('fireplace')) return 'winter';
+  if (text.includes('winter') || text.includes('rulesv1.4') || text.includes('fireplace')) {
+    // Winter-Bogen und Winter-Regeln haben denselben Text – die Regeln sind fast weiß
+    return (await meanLuminance(page)) > 195 ? 'rules' : 'winter';
+  }
   return null;
+}
+async function meanLuminance(page) {
+  const vp = page.getViewport({ scale: 80 / page.getViewport({ scale: 1 }).width });
+  const c = document.createElement('canvas');
+  c.width = Math.round(vp.width);
+  c.height = Math.round(vp.height);
+  await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+  let l = 0;
+  for (let i = 0; i < d.length; i += 4) l += 0.3 * d[i] + 0.59 * d[i + 1] + 0.11 * d[i + 2];
+  return l / (d.length / 4);
 }
 
 let pdfPage = null;

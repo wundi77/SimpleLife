@@ -134,6 +134,7 @@ function renderTop() {
   inv.replaceChildren();
   if (S) {
     for (const k of (isW() ? W.INV_KEYS : ['carrot', 'flower', 'stone', 'coin', 'diamond', 'heart'])) {
+      if (isW() && !R.have(S, k)) continue; // Winter: viele Sorten – nur Vorhandenes zeigen
       const s = document.createElement('span');
       s.className = 'inv';
       s.title = RES[k].plural;
@@ -944,7 +945,9 @@ async function onFile(file, expected) {
   try {
     const variant = await detectVariant(bytes);
     if (!variant || !SHEETS[variant]) {
-      $('#welcomeError').textContent = 'Diese PDF sieht nicht nach einem bekannten „A Simple Life“-Bogen aus.';
+      $('#welcomeError').textContent = variant === 'rules'
+        ? 'Das ist ein Regelheft – bitte die PDF mit dem Spielbogen wählen („… Sheet(s) …“).'
+        : 'Diese PDF sieht nicht nach einem bekannten „A Simple Life“-Bogen aus.';
       return;
     }
     if (expected && expected !== variant) toast(`Erkannt als „${SHEETS[variant].title}“.`, 4000);
