@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>A Simple Life – digital</title>
+  <meta name="theme-color" content="#1f2a22">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Simple Life">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- Startbildschirm: eigenen Spielbogen laden -->
+  <section id="welcome" hidden>
+    <div class="welcome-card">
+      <div class="logo">🎲🥕</div>
+      <h1>A Simple Life <small>digital</small></h1>
+      <p>Diese App spielt das Roll &amp; Write <b>„A Simple Life“</b> von Clint Ghosn auf deinem eigenen Original-Spielbogen.
+        Der Bogen ist nicht enthalten – wähle einmalig die PDF <i>„A Simple Life Landscape Sheets – v1.3.4.pdf“</i>.
+        Sie wird nur auf diesem Gerät gespeichert.</p>
+      <button id="filePick" class="primary big">Spielbogen-PDF wählen</button>
+      <p class="hint">… oder die Datei hierher ziehen.</p>
+      <p id="welcomeError" class="error"></p>
+      <input type="file" id="fileInput" accept="application/pdf,.pdf" hidden>
+    </div>
+  </section>
+
+  <div id="app" hidden>
+    <header class="topbar">
+      <div class="brand">A Simple Life</div>
+      <div class="status">
+        <span id="dayLabel" class="day">Tag –/10</span>
+        <span id="goalChips" class="chips"></span>
+        <span id="invSummary" class="invsum"></span>
+      </div>
+      <div class="actions">
+        <button id="btnUndo" title="Letzte Aktion rückgängig">↶ Rückgängig</button>
+        <button id="btnMode" title="Freies Markieren">✎ Stift</button>
+        <button id="btnMenu" title="Menü">☰</button>
+      </div>
+    </header>
+
+    <main class="table">
+      <aside class="tray left">
+        <h2>Verfügbar</h2>
+        <div class="dice" id="diceAvail"></div>
+        <button id="btnReroll" class="small">🥕 Neu würfeln</button>
+      </aside>
+
+      <section class="board-wrap" id="boardWrap">
+        <div class="sheet" id="sheet">
+          <canvas id="sheetCanvas"></canvas>
+          <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
+        </div>
+        <div class="prompt" id="prompt" hidden>
+          <div class="prompt-text"></div>
+          <div class="prompt-dice"></div>
+          <div class="prompt-buttons"></div>
+        </div>
+        <div class="toast" id="toast"></div>
+      </section>
+
+      <aside class="tray right">
+        <h2>Benutzt</h2>
+        <div class="dice" id="diceUsed"></div>
+        <button id="btnEndDay" class="small">Tag beenden</button>
+      </aside>
+    </main>
+  </div>
+
+  <dialog id="dlg">
+    <h2 class="dlg-title"></h2>
+    <div class="dlg-body"></div>
+    <div class="dlg-buttons"></div>
+  </dialog>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

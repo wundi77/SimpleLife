@@ -1,0 +1,67 @@
+# A Simple Life – digital
+
+Ein privater digitaler Begleiter für das Roll & Write **„A Simple Life“** von
+[Clint Ghosn](https://clintghosn.games), gedacht für **Mac und iPad** (Querformat).
+Gespielt wird auf dem **Original-Spielbogen (PDF)**: Die App legt Haken, Kreise und
+Kreuze als eigene Ebene darüber, würfelt virtuell und kennt die Regeln.
+
+> **Der Spielbogen ist nicht enthalten.** Beim ersten Start wählt man auf jedem Gerät
+> einmal die Datei `A Simple Life Landscape Sheets - v1.3.4.pdf`. Sie wird nur lokal
+> im Browser (IndexedDB) gespeichert und nie hochgeladen. Das Repository enthält
+> ausschließlich eigenen Code – keine Grafiken oder Texte des Spiels.
+
+## Funktionen
+
+- **Geführter Modus**: Würfel antippen → Ort auf dem Bogen antippen. Die App
+  prüft, was erlaubt ist, würfelt nötige Würfe (See, Minen, Monster) selbst und setzt
+  die Markierungen. Werkzeug-Effekte werden automatisch angewendet. Neuwürfeln gegen
+  1 Karotte ist jederzeit möglich (Würfelleiste oder im Ablauf).
+- **Stift-Modus**: freies Markieren wie mit dem Bleistift (Haken/Kreis/Kreuz per
+  Antippen) und freie Würfel. Ideal zum Korrigieren – danach im geführten Modus weiterspielen.
+- **Rückgängig** für jede Aktion (in der Stadt auch einzelne Unteraktionen).
+- **Ziele** werden ausgewürfelt (1, 2, 3 oder alle 6) und automatisch abgehakt.
+- **Wertung** am Ende direkt in die Felder des Bogens geschrieben, mit Rangstufe.
+- **Entspannt-Variante** (−10 Punkte je offenem Ziel statt Niederlage).
+- **Bestenliste** lokal auf dem Gerät; Spielstand wird automatisch gespeichert.
+- **Offline-fähig** (PWA): über Safari „Zum Home-Bildschirm“ als Vollbild-App.
+
+> **Empfehlung:** Auf dem iPad über *Teilen → Zum Home-Bildschirm*, auf dem Mac in
+> Safari über *Ablage → Zum Dock hinzufügen* installieren. Safari löscht sonst unter
+> Umständen die lokal gespeicherte PDF, den Spielstand und die Bestenliste, wenn die
+> Seite längere Zeit nicht geöffnet wurde.
+
+## Auslegungen, wo die Regeln offen sind
+
+- **Inventar voll**: Es gibt nur so viele Kreise wie auf dem Bogen gedruckt. Ist eine
+  Reihe voll (auch mit durchgestrichenen Kreisen), verfällt jeder weitere Gewinn.
+- **Werkzeug-Symbol im Inventar** (3 ★): wird eingekreist, sobald das Werkzeug die
+  erste Stufe erreicht.
+- **Spitzhacke**: ±1 darf einen Würfel nicht unter 1 oder über 6 bringen.
+- **Stadt verlassen**: Man darf die Stadt vorzeitig verlassen; ohne jede Aktion gilt
+  das als Abbruch (Würfel bleibt verfügbar).
+
+## Lokal starten
+
+```bash
+python3 -m http.server 8765
+```
+
+Dann <http://localhost:8765> öffnen.
+
+## Auf GitHub Pages veröffentlichen
+
+Die App braucht keinen Build-Schritt. GitHub Pages liefert sie direkt aus dem
+Branch `main` (Ordner `/`) aus: **Settings → Pages → Deploy from a branch → main / (root)**.
+Jeder Push auf `main` aktualisiert die Seite. `_Vorlagen/` und PDFs sind per
+`.gitignore` ausgeschlossen.
+
+Hinweis: Eine Pages-Seite ist öffentlich erreichbar (auch aus einem privaten Repository
+mit kostenpflichtigem Plan). Da sie nur den Code ohne Spielmaterial enthält, ist das
+unkritisch – ohne eigenen Spielbogen ist die App nicht spielbar.
+
+## Technik
+
+Statische Web-App ohne Build-Schritt: HTML, CSS, ES-Module.
+PDF-Darstellung mit [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0, in `vendor/pdfjs`).
+Die Feld-Koordinaten in `js/board.js` sind auf den Bogen **v1.3.4 (Querformat)** abgestimmt;
+im Menü zeigt „Feld-Raster zeigen“ alle erkannten Felder zur Kontrolle an.

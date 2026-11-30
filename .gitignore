@@ -1,0 +1,8 @@
+# Original-Spielmaterial NICHT ins Repository (Urheberrecht)
+_Vorlagen/
+*.pdf
+
+.DS_Store
+.claude/
+node_modules/
+.impeccable/
