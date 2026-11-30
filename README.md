@@ -6,7 +6,7 @@ Gespielt wird auf dem **Original-Spielbogen (PDF)**: Die App legt Haken, Kreise 
 Kreuze als eigene Ebene darüber, würfelt virtuell und kennt die Regeln.
 
 > **Der Spielbogen ist nicht enthalten.** Beim ersten Start wählt man auf jedem Gerät
-> einmal die Datei `A Simple Life Landscape Sheets - v1.3.4.pdf`. Sie wird nur lokal
+> einmal die PDF des gewünschten Bogens (siehe unten). Sie wird nur lokal
 > im Browser (IndexedDB) gespeichert und nie hochgeladen. Das Repository enthält
 > ausschließlich eigenen Code – keine Grafiken oder Texte des Spiels.
 
@@ -16,6 +16,7 @@ Kreuze als eigene Ebene darüber, würfelt virtuell und kennt die Regeln.
 |---|---|---|
 | Klassisch | `A Simple Life Landscape Sheets - v1.3.4.pdf` | Querformat |
 | Halloween | `A Simple Life - v1.3.4 - Halloween_Sheet.pdf` | Hochformat, gleiche Regeln, optionales **Kürbisfest** an Tag 6 |
+| Winter | `A Simple Life Winter Sheet.pdf` | Hochformat, **eigene Regeln** (Bäume, Kamin, Saloon, Pocket Mine, Schatztruhe …), optionales **Winterfest** (Wichteln) |
 
 Beim Start wählt man den Bogen; jede PDF wird einmal pro Gerät geladen (auch per
 Drag & Drop, der Bogen wird automatisch erkannt). Spielstand und Bestenliste werden je
@@ -50,6 +51,26 @@ Bogen getrennt gespeichert. Hochformat-Bögen spielt man am iPad am besten hochk
 - **Spitzhacke**: ±1 darf einen Würfel nicht unter 1 oder über 6 bringen.
 - **Stadt verlassen**: Man darf die Stadt vorzeitig verlassen; ohne jede Aktion gilt
   das als Abbruch (Würfel bleibt verfügbar).
+
+### Winter-Bogen
+
+- **„Erhalten“-Ziele** (3 je Feldfrucht, 12 Holz) zählen jeden jemals eingekreisten
+  Kreis – auch den vorgedruckten Startkreis und bereits ausgegebene. Ohne den
+  vorgedruckten Holz-Kreis wären 12 Holz gar nicht erreichbar (12 Felder).
+- **„10 Münzen am Ende“** wird erst nach Tag 10 geprüft.
+- **9 Fische / 5 Artefakte** zählen auch verkaufte bzw. verschenkte (gestrichene)
+  Fänge – sie wurden ja gefangen bzw. gesammelt. Für Teich- und Museumspunkte zählen
+  gestrichene nicht mehr.
+- **Verkaufen von Fisch/Artefakt**: Der Haken im Teich/Museum wird durchgestrichen.
+- **Schatztruhe**: bei jedem Fehlversuch (1. und 2.) darf man ein noch nicht
+  gestrichenes Symbol nehmen; Fische, die schon im Teich sind, werden nicht angeboten.
+- **Pocket Mine**: Der eingesetzte Würfel wird neu geworfen (wie bei den Minen).
+- **Kamin**: Nach Tag 10 wird nicht mehr geheizt. Ohne Holz bleibt zwangsläufig ein
+  Würfel liegen.
+- **Würfel ändern** (🥕 neu würfeln, 🍅 umdrehen, 🌽 ±1) geht für die Würfel in der
+  Leiste und für jeden Wurf im Ablauf (See, Minen, Kampf, Pocket Mine).
+- **Winterfest**: Der Bonus (Geschenk des ausgewürfelten Schenkers) gibt es nur, wenn
+  man selbst etwas verschenkt hat.
 
 ## Lokal starten
 

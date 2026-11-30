@@ -187,7 +187,144 @@ const HALLOWEEN = {
   },
 };
 
-export const SHEETS = { classic: CLASSIC, halloween: HALLOWEEN };
+
+// ================================================================ Winter
+// Eigener Aufbau: Bäume statt Felder, Saloon + Residenz, Kamin, Pocket Mine,
+// 4 See-Spalten, 12 Teich-Fische, 2 Museen, getrennte Feldfrucht-/Blumensorten.
+// Kürzel: c/t/n = Karotte/Tomate/Mais, fs/fm/ff = Frühlings-/Sommer-/Herbstblume,
+// st = Stein, $ = Münze, d = Diamant, g = Edelstein, w = Holz, s = Monster.
+const W_MINES = [
+  [['s', 'art:rock'], ['s', 'w'], ['s', 'd'], ['ff', 'fm'], ['st', 'n'], ['fm', 't']],
+  [['s', 'g'], ['s', 'art:scroll'], ['st', 'st'], ['g', 'ff'], ['st', 'c'], ['st', '$']],
+  [['s', 'fm'], ['ff', 't'], ['s', 'art:conch'], ['fm', 'fs'], ['d', 'c'], ['n', '$']],
+  [['n', 'st'], ['c', 'fm'], ['g', 'fs'], ['s', 'art:star'], ['st', 'st'], ['t', 'c', 'n']],
+  [['fs', '$'], ['st', '$'], ['$', 't'], ['ff', '$'], ['s', 'art:tablet'], ['d', '$']],
+  [['ff', 'n'], ['d', 'w'], ['fm', 't'], ['fs', 'ff'], ['st', 'g'], ['s', 'art:pot']],
+];
+const W_LAKE = [
+  [['fish:teal'], ['fish:lobster'], ['fish:puffer'], ['fish:red']],
+  [['fish:sword'], ['fish:turtle'], ['fish:blue'], ['fish:koi']],
+  [['fish:jelly'], ['art:helmet'], ['art:key'], ['fish:octopus']],
+];
+const W_POND = [
+  // [key, Name, Punkte, Spalte, Zeile]
+  ['snail', 'Schneckenfisch', 1, 0, 0], ['lobster', 'Hummer', 2, 0, 1], ['teal', 'Türkisfisch', 3, 0, 2],
+  ['blue', 'Blaufisch', 4, 0, 3], ['sword', 'Schwertfisch', 5, 0, 4], ['jelly', 'Qualle', 10, 0, 5],
+  ['cucumber', 'Seegurke', 1, 1, 0], ['puffer', 'Kugelfisch', 2, 1, 1], ['red', 'Rotfisch', 3, 1, 2],
+  ['turtle', 'Schildkröte', 4, 1, 3], ['koi', 'Koi', 5, 1, 4], ['octopus', 'Oktopus', 10, 1, 5],
+];
+function grid(prefix, xs, ys, start = 1) {
+  const out = [];
+  ys.forEach((y) => xs.forEach((x) => out.push({ id: `${prefix}-${start + out.length}`, x, y, r: 38 })));
+  return out;
+}
+const W_ROWS = [3443, 3526, 3609, 3692, 3776, 3860];
+const W_CROPX = [411, 494, 576];
+const W_FLOWX = [727, 808, 888];
+const W_SPECX = [1675, 1762, 1850, 1936, 2024, 2108];
+const WINTER = {
+  key: 'winter',
+  engine: 'winter',
+  title: 'Winter',
+  subtitle: 'Hochformat · eigene Regeln · mit Winterfest',
+  file: 'A Simple Life Winter Sheet.pdf',
+  W: 2831, H: 4000,
+  orientation: 'portrait',
+  res: {
+    carrot: { name: 'Karotte', plural: 'Karotten', icon: '🥕' },
+    flower: { name: 'Blume', plural: 'Blumen', icon: '🌼' },
+    skull: { name: 'Monster', plural: 'Monster', icon: '💀' },
+  },
+  goals: [
+    ['Je 3 Karotten, Tomaten und Mais erhalten', '3 je Feldfrucht'],
+    ['Alle Herzen der Dorfbewohner', 'Alle Freunde'],
+    ['Am Spielende 10 Münzen besitzen', '10 Münzen am Ende'],
+    ['9 beliebige Fische fangen', '9 Fische'],
+    ['12 Holz erhalten', '12 Holz'],
+    ['5 beliebige Artefakte sammeln', '5 Artefakte'],
+  ],
+  calX: [2232, 2333, 2433, 2534, 2634], calY: [250, 371],
+  goalX: 1650, goalY: [115, 201, 288, 374, 460, 544],
+  townDie: { x: 278, y: 925 },
+  townArea: { x: 100, y: 760, w: 1160, h: 1690 },
+  mineX: [1442, 1564, 1688, 1810, 1935, 2053],
+  mineY: [1817, 1945, 2069, 2195, 2319, 2443],
+  mineColDieY: 1708, mineRowDieX: 1332,
+  minesArea: { x: 1277, y: 1662, w: 860, h: 870 },
+  lakeX: [409, 582, 746, 929], lakeY: [2820, 2939, 3070], lakeCell: { w: 170, h: 125 },
+  lakeArea: { x: 120, y: 2600, w: 1100, h: 570 },
+  pondX: [2267, 2550], pondY: [1766, 1867, 1960, 2058, 2157, 2252],
+  museum: [
+    ['conch', 'Muschelhorn', 2418, 2473, 1], ['key', 'Alter Schlüssel', 2605, 2473, 1],
+    ['tablet', 'Steintafel', 2418, 2610, 1], ['rock', 'Kupfererz', 2605, 2610, 1],
+    ['helmet', 'Helm', 2418, 2871, 2], ['scroll', 'Schriftrolle', 2605, 2871, 2],
+    ['pot', 'Tontopf', 2418, 2990, 2], ['star', 'Sternblume', 2605, 2990, 2],
+  ],
+  toolY: [2179, 2280, 2380], toolBoxX: [643, 858], toolArea: { x: 465, w: 600 },
+  inventory: {
+    wood: grid('inv-wood', [158, 244], W_ROWS),
+    carrot: grid('inv-carrot', W_CROPX, W_ROWS.slice(0, 2)),
+    tomato: grid('inv-tomato', W_CROPX, W_ROWS.slice(2, 4)),
+    corn: grid('inv-corn', W_CROPX, W_ROWS.slice(4, 6)),
+    fspring: grid('inv-fspring', W_FLOWX, W_ROWS.slice(0, 2)),
+    fsummer: grid('inv-fsummer', W_FLOWX, W_ROWS.slice(2, 4)),
+    ffall: grid('inv-ffall', W_FLOWX, W_ROWS.slice(4, 6)),
+    stone: grid('inv-stone', [1051, 1132], W_ROWS),
+    coin: grid('inv-coin', [1284, 1368, 1450, 1531], W_ROWS),
+    diamond: grid('inv-diamond', W_SPECX.slice(0, 5), [W_ROWS[0]]),
+    gem: grid('inv-gem', W_SPECX.slice(0, 5), [W_ROWS[1]]),
+    heart: grid('inv-heart', W_SPECX, [W_ROWS[2]]),
+    skull: grid('inv-skull', [1675, 1758, 1840, 1919, 2001, 2085], W_ROWS.slice(4, 6)),
+  },
+  invToolsW: [['pick', 1675], ['rod', 1760], ['sword', 1848]],
+  score: {
+    gems: { x: 2398, y: 3447 }, heart: { x: 2398, y: 3529 }, tool: { x: 2398, y: 3615 },
+    skull: { x: 2665, y: 3447 }, coin: { x: 2665, y: 3529 }, crop: { x: 2665, y: 3615 },
+    museum: { x: 2298, y: 3734 }, pond: { x: 2298, y: 3847 }, total: { x: 2572, y: 3798 },
+  },
+  festival: { day: 6, name: 'Winterfest', kind: 'gift', text: 'Wichteln: Zu Spielbeginn wird dein Wichtel ausgewürfelt. An Tag 6 streichst du das Wunsch-Symbol deines Wichtels (aus Inventar, Museum oder Teich). Dann würfelst du deinen Schenker aus und erhältst sein Geschenk.' },
+  win: {
+    trees: [2055, 2247, 2439, 2630].map((x, i) => ({
+      i: i + 1, x,
+      a: { id: `tree-${i + 1}-a`, x, y: 1074, s: 100 },
+      b: { id: `tree-${i + 1}-b`, x, y: 1193, s: 100 },
+    })),
+    farmArea: { x: 1910, y: 880, w: 860, h: 520 },
+    fire: { x: 1663, y: 919 },
+    saloon: [
+      { key: 'eldon', name: 'Eldon', gift: 'wood', heartX: [566, 679], giftX: 717 },
+      { key: 'lily', name: 'Lily', gift: 'carrot', heartX: [876, 986], giftX: 1013 },
+      { key: 'miles', name: 'Miles', gift: 'stone', heartX: [1177, 1287], giftX: 1311 },
+    ].map((t) => ({
+      ...t, giftId: `ts-${t.key}-gift`, giftY: 1074,
+      boxes: t.heartX.map((x, i) => ({ id: `ts-${t.key}-${i + 1}`, x, y: 1160, s: 58 })),
+    })),
+    saloonArea: { x: 447, y: 840, w: 950, h: 375 },
+    residence: [
+      { key: 'nora', name: 'Nora', wants: 'fsummer', gift: 'tomato', giftY: 1357, heartY: 1476 },
+      { key: 'harold', name: 'Harold', wants: 'ffall', gift: 'corn', giftY: 1582, heartY: 1686 },
+      { key: 'belle', name: 'Belle', wants: 'fspring', gift: 'anyflower', giftY: 1796, heartY: 1906 },
+    ].map((t) => ({
+      ...t, giftId: `ts-${t.key}-gift`, giftX: 986,
+      boxes: [789, 904, 1031].map((x, i) => ({ id: `ts-${t.key}-${i + 1}`, x, y: t.heartY, s: 58 })),
+      area: { x: 447, y: t.giftY - 75, w: 650, h: t.heartY - t.giftY + 135 },
+    })),
+    shop: {
+      buy: [['crop', 1248], ['flower', 1330], ['stone', 1417], ['wood', 1494]],
+      sell: [['crop', 1686, 1], ['wood', 1774, 1], ['flower', 1869, 1], ['stone', 1942, 2], ['fish', 2024, 1], ['art', 2103, 1]],
+      x: 110, w: 300,
+    },
+    pocket: {
+      items: ['fs', 'c', 'st', '$', 'w', 'g'],
+      x: [1350, 1487, 1633, 1776, 1916, 2057], y: 2898, dieY: 2824,
+      area: { x: 1277, y: 2770, w: 870, h: 185 },
+    },
+    chest: [['fish:snail', 2678], ['fish:cucumber', 2784], ['anyflower', 2890], ['st', 2997], ['w', 3098]]
+      .map(([item, y], i) => ({ id: `chest-${i + 1}`, item, x: 1135, y, r: 44 })),
+  },
+};
+
+export const SHEETS = { classic: CLASSIC, halloween: HALLOWEEN, winter: WINTER };
 
 // ================================================================ aktive Daten
 export let SHEET_KEY = 'classic';
@@ -218,6 +355,7 @@ export let INV_TOOLS;
 export let PRINTED;
 export let SCORE_BOX;
 export let FESTIVAL;
+export let WIN = null; // Winter-spezifische Orte (sonst null)
 export const MUSEUM_POINTS = [0, 3, 8, 15, 25];
 
 export function useSheet(key) {
@@ -235,6 +373,8 @@ export function useSheet(key) {
     heart: { name: 'Herz', plural: 'Herzen', icon: '❤️' },
     skull: d.res.skull,
   };
+  if (d.engine === 'winter') { useWinter(d); return; }
+  WIN = null;
   CALENDAR = Array.from({ length: 10 }, (_, i) => ({
     id: `cal-${i + 1}`, x: d.calX[i % 5], y: d.calY[i < 5 ? 0 : 1], r: 42,
   }));
@@ -294,6 +434,71 @@ export function useSheet(key) {
   SCORE_BOX = d.score;
   FESTIVAL = d.festival;
 }
+
+const W_TOOL_DEFS = [
+  { key: 'pick', name: 'Spitzhacke', loc: 'Minen', lv: ['±1 auf einen Minen-Würfel', '±1 auf beide Minen-Würfel'] },
+  { key: 'rod', name: 'Angel', loc: 'See', lv: ['+1 auf den Angel-Wurf', '+2 auf den Angel-Wurf'] },
+  { key: 'sword', name: 'Schwert', loc: 'Minen', lv: ['Treffer ab 4', 'Treffer ab 3'] },
+];
+function useWinter(d) {
+  RES = {
+    wood: { name: 'Holz', plural: 'Holz', icon: '🪵' },
+    carrot: { name: 'Karotte', plural: 'Karotten', icon: '🥕' },
+    tomato: { name: 'Tomate', plural: 'Tomaten', icon: '🍅' },
+    corn: { name: 'Mais', plural: 'Mais', icon: '🌽' },
+    fspring: { name: 'Frühlingsblume', plural: 'Frühlingsblumen', icon: '🌼' },
+    fsummer: { name: 'Sommerblume', plural: 'Sommerblumen', icon: '🍀' },
+    ffall: { name: 'Herbstblume', plural: 'Herbstblumen', icon: '🪻' },
+    flower: { name: 'Blume', plural: 'Blumen', icon: '🌼' },
+    stone: { name: 'Stein', plural: 'Steine', icon: '🪨' },
+    coin: { name: 'Münze', plural: 'Münzen', icon: '🪙' },
+    diamond: { name: 'Diamant', plural: 'Diamanten', icon: '💎' },
+    gem: { name: 'Edelstein', plural: 'Edelsteine', icon: '🔮' },
+    heart: { name: 'Herz', plural: 'Herzen', icon: '❤️' },
+    skull: d.res.skull,
+  };
+  CALENDAR = Array.from({ length: 10 }, (_, i) => ({
+    id: `cal-${i + 1}`, x: d.calX[i % 5], y: d.calY[i < 5 ? 0 : 1], r: 42,
+  }));
+  GOALS = d.goals.map(([title, short], i) => ({
+    n: i + 1, title, short, id: `goal-${i + 1}`, x: d.goalX, y: d.goalY[i], r: 34,
+  }));
+  FARM = [];
+  FARM_AREA = d.win.farmArea;
+  FARM_COL = null;
+  MINES = W_MINES.map((r0, r) => r0.map((items, c) => ({
+    id: `mine-r${r + 1}-c${c + 1}`, row: r + 1, col: c + 1,
+    x: d.mineX[c], y: d.mineY[r], w: 122, h: 125, items,
+  })));
+  MINE_COL_DIE = d.mineX.map((x) => ({ x, y: d.mineColDieY }));
+  MINE_ROW_DIE = d.mineY.map((y) => ({ x: d.mineRowDieX, y }));
+  MINES_AREA = d.minesArea;
+  LAKE = W_LAKE.map((r0, r) => r0.map((items, c) => ({
+    id: `lake-r${r + 1}-c${c + 1}`, row: r + 1, col: c + 1, need: LAKE_NEED[r],
+    x: d.lakeX[c], y: d.lakeY[r], w: d.lakeCell.w, h: d.lakeCell.h, items,
+  })));
+  LAKE_AREA = d.lakeArea;
+  POND = W_POND.map(([key, name, pts, col, row]) => ({
+    key, name, pts, id: `pond-${key}`, x: d.pondX[col], y: d.pondY[row], s: 50,
+  }));
+  MUSEUM = d.museum.map(([key, name, x, y, museum]) => ({ key, name, museum, id: `mus-${key}`, x, y, s: 50 }));
+  TOWN_DIE = { ...d.townDie, s: 110 };
+  TOWN_AREA = d.townArea;
+  TOWNSFOLK = [...d.win.saloon, ...d.win.residence];
+  SHOP = { buy: [], sell: [] };
+  TOOLS = W_TOOL_DEFS.map((t, i) => ({
+    ...t,
+    y: d.toolY[i],
+    boxes: [{ id: `bs-${t.key}-1`, x: d.toolBoxX[0], y: d.toolY[i], s: 48 }, { id: `bs-${t.key}-2`, x: d.toolBoxX[1], y: d.toolY[i], s: 48 }],
+    area: { x: d.toolArea.x, y: d.toolY[i] - 50, w: d.toolArea.w, h: 100 },
+  }));
+  INVENTORY = d.inventory;
+  INV_TOOLS = d.invToolsW.map(([k, x]) => ({ id: `inv-tool-${k}`, tool: k, x, y: 3692, r: 38 }));
+  PRINTED = ['inv-wood-1', 'inv-carrot-1', 'inv-fspring-1', 'inv-coin-1'];
+  SCORE_BOX = d.score;
+  FESTIVAL = d.festival;
+  WIN = d.win;
+}
 useSheet('classic');
 
 export const SCORE_CHART = [
@@ -320,5 +525,10 @@ export function allSpots() {
   TOOLS.forEach((t) => t.boxes.forEach((b) => spots.push({ ...b, kind: 'box' })));
   Object.values(INVENTORY).flat().forEach((s) => spots.push({ ...s, kind: 'inv' }));
   INV_TOOLS.forEach((s) => spots.push({ ...s, kind: 'inv' }));
+  if (WIN) {
+    WIN.trees.forEach((t) => { spots.push({ ...t.a, kind: 'write' }); spots.push({ ...t.b, kind: 'write' }); });
+    WIN.pocket.items.forEach((_, i) => spots.push({ id: `pocket-${i + 1}`, x: WIN.pocket.x[i], y: WIN.pocket.y, r: 50, kind: 'gift' }));
+    WIN.chest.forEach((c) => spots.push({ id: c.id, x: c.x, y: c.y, r: c.r, kind: 'gift' }));
+  }
   return spots;
 }

@@ -1,9 +1,10 @@
 import {
   FARM, FARM_AREA, FARM_COL, MINES, MINES_AREA, LAKE, LAKE_AREA, TOWN_AREA, TOWN_DIE, TOWNSFOLK,
   SHOP, TOOLS, GOALS, RES, POND, MUSEUM, MINE_COL_DIE, MINE_ROW_DIE, allSpots,
-  SHEETS, SHEET, SHEET_KEY, SHEET_W, SHEET_H, FESTIVAL, useSheet,
+  SHEETS, SHEET, SHEET_KEY, SHEET_W, SHEET_H, FESTIVAL, useSheet, WIN,
 } from './board.js';
 import * as R from './rules.js';
+import * as W from './winter.js';
 import { Overlay, dieFaceHtml } from './overlay.js';
 import {
   storedSheet, storeSheet, storedVariants, detectVariant, openSheet, renderSheet,
@@ -34,6 +35,17 @@ let flowDice = []; // Würfel, die im Ablauf auf dem Bogen liegen
 let showGrid = false;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
+const isW = () => SHEET_KEY === 'winter';
+const ENG = () => (isW() ? W : R); // Ziele & Wertung des aktiven Bogens
+// Schnittstelle für die Winter-Abläufe (winter.js)
+const ctx = {
+  S: () => S,
+  choose: (o) => choose(o),
+  rollDice: (l, p, t) => rollDice(l, p, t),
+  toast: (t, ms) => toast(t, ms),
+  render: () => render(),
+  setFlowDice: (l) => { flowDice = l; },
+};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function save() {
@@ -85,8 +97,13 @@ function renderTrays() {
   } else if (guided) {
     reroll.hidden = false;
     const n = [...selected].filter((id) => avail.some((d) => d.id === id)).length;
-    reroll.textContent = n ? `${carrotIcon()} ${n} neu würfeln` : `${carrotIcon()} Alle neu würfeln`;
-    reroll.disabled = busy || !avail.length || R.have(S, 'carrot') < 1;
+    if (isW()) {
+      reroll.textContent = '🎲 Würfel ändern';
+      reroll.disabled = busy || !avail.length || !W.canModify(S);
+    } else {
+      reroll.textContent = n ? `${carrotIcon()} ${n} neu würfeln` : `${carrotIcon()} Alle neu würfeln`;
+      reroll.disabled = busy || !avail.length || R.have(S, 'carrot') < 1;
+    }
   } else {
     reroll.hidden = false;
     reroll.textContent = '🎲 Alle würfeln';
@@ -116,7 +133,7 @@ function renderTop() {
   const inv = $('#invSummary');
   inv.replaceChildren();
   if (S) {
-    for (const k of ['carrot', 'flower', 'stone', 'coin', 'diamond', 'heart']) {
+    for (const k of (isW() ? W.INV_KEYS : ['carrot', 'flower', 'stone', 'coin', 'diamond', 'heart'])) {
       const s = document.createElement('span');
       s.className = 'inv';
       s.title = RES[k].plural;
@@ -141,9 +158,10 @@ function render() {
   }
   const sheetDice = [...flowDice];
   if (S.townDie) sheetDice.push({ ...TOWN_DIE, size: 100, value: Math.max(1, S.townDie.value), cls: 'town' });
+  if (WIN) S.dice.filter((d) => d.where === 'fire').forEach((d) => sheetDice.push({ ...WIN.fire, size: 100, value: d.value, cls: 'town' }));
   overlay.render(S, {
     sheetDice,
-    score: S.phase === 'over' ? R.score(S) : null,
+    score: S.phase === 'over' ? ENG().score(S) : null,
   });
   renderTrays();
   renderTop();
@@ -162,6 +180,16 @@ function idleHotspots() {
   const list = [];
   const one = sel.length === 1;
   const v = one ? sel[0].value : 0;
+  if (isW()) {
+    list.push({ key: 'farm', rect: FARM_AREA, cls: one && W.treeTargets(S, v).length ? 'loc ready' : 'loc', label: 'Farm – Bäume (1 Würfel)' });
+    list.push({ key: 'lake', rect: LAKE_AREA, cls: one && W.lakeCells(S, v).length ? 'loc ready' : 'loc', label: 'See (1 Würfel)' });
+    list.push({ key: 'town', rect: TOWN_AREA, cls: one ? 'loc ready' : 'loc', label: 'Stadt (1 Würfel)' });
+    list.push({ key: 'mines', rect: MINES_AREA, cls: sel.length === 2 ? 'loc ready' : 'loc', label: 'Minen (2 Würfel)' });
+    list.push({ key: 'pocket', rect: WIN.pocket.area, cls: one && W.pocketFree(S) ? 'loc ready' : 'loc', label: 'Pocket Mine (1 Würfel)' });
+    overlay.setHotspots(list, (h) => onLocation(h.key));
+    if (showGrid) gridHotspots(true);
+    return;
+  }
   list.push({ key: 'farm', rect: FARM_AREA, cls: one && R.farmValidColumns(S, v).length ? 'loc ready' : 'loc', label: 'Farm (1 Würfel)' });
   list.push({ key: 'lake', rect: LAKE_AREA, cls: one ? 'loc ready' : 'loc', label: 'See (1 Würfel)' });
   list.push({ key: 'town', rect: TOWN_AREA, cls: one ? 'loc ready' : 'loc', label: 'Stadt (1 Würfel)' });
@@ -185,7 +213,7 @@ function gridHotspots(append) {
 
 const CYCLE = {
   box: ['', 'v'], cal: ['', 'x'], goal: ['', 'o', 'ov'], inv: ['', 'o', 'ox', 'x'],
-  mine: ['', 'x'], lake: ['', 'o', 'x', 'v'], gift: ['', 'x'],
+  mine: ['', 'x'], lake: ['', 'o', 'x', 'v'], gift: ['', 'x'], write: ['', '1', '2', '3', '4', '5', '6'],
 };
 function freeHotspots() {
   const list = spotsList().map((sp) => ({ key: sp.id, x: sp.x, y: sp.y, r: Math.max(sp.r || (sp.s || 60) / 2, 40), cls: 'free', sp }));
@@ -279,15 +307,18 @@ async function startDay() {
   if (FESTIVAL && S.festivalOn && S.day === FESTIVAL.day && S.festival == null) {
     S.dice.forEach((d) => { d.where = 'used'; });
     render();
-    await flowFestival();
+    if (isW()) await W.flowFeast(ctx); else await flowFestival();
+    for (const n of ENG().updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
     S.dice.forEach((d) => { d.where = 'avail'; });
   }
-  await rollDice(S.dice, false);
+  // Winter: ohne Kaminfeuer bleibt ein Würfel liegen
+  if (isW() && S.coldNext) { S.dice[S.dice.length - 1].where = 'fire'; S.coldNext = false; }
+  await rollDice(S.dice.filter((d) => d.where === 'avail'), false);
   busy = false;
   R.log(S, `Tag ${S.day} beginnt.`);
   save();
   render();
-  toast(`Tag ${S.day} – ${S.dice.map((d) => d.value).join(' · ')}`);
+  toast(`Tag ${S.day} – ${diceIn('avail').map((d) => d.value).join(' · ')}${diceIn('fire').length ? ' (1 Würfel am Kamin)' : ''}`);
 }
 
 async function endDay() {
@@ -297,13 +328,20 @@ async function endDay() {
   S.townDie = null;
   selected.clear();
   if (S.day >= 10) { endGame(); return; }
+  if (isW() && S.mode === 'guided') {
+    busy = true;
+    render();
+    await W.fireplace(ctx);
+    busy = false;
+  }
   await startDay();
 }
 
 function endGame() {
   S.phase = 'over';
   S.dice.forEach((d) => { d.where = 'used'; });
-  const sc = R.score(S);
+  ENG().updateGoals(S, true);
+  const sc = ENG().score(S);
   S.result = sc;
   const counts = S.relaxed || sc.won;
   if (counts && !S.scoreSaved) {
@@ -325,7 +363,7 @@ function endGame() {
 }
 
 function showResult() {
-  const sc = R.score(S);
+  const sc = ENG().score(S);
   const rk = R.rank(sc.total);
   const p = sc.parts;
   const goalsHtml = S.goals.map((n) => `<li class="${S.marks[`goal-${n}`] === 'ov' ? 'ok' : 'no'}">${S.marks[`goal-${n}`] === 'ov' ? '✓' : '✗'} ${GOALS[n - 1].title}</li>`).join('');
@@ -337,10 +375,10 @@ function showResult() {
     title: 'Ende von Tag 10',
     html: `${head}<ul class="goals">${goalsHtml}</ul>
       <table class="score">
-        <tr><td>❤️ Herzen</td><td>${p.heart}</td><td>💎 Diamanten</td><td>${p.diamond}</td></tr>
+        ${isW() ? W.scoreRows(p) : `<tr><td>❤️ Herzen</td><td>${p.heart}</td><td>💎 Diamanten</td><td>${p.diamond}</td></tr>
         <tr><td>⬆️ Werkzeuge</td><td>${p.tool}</td><td>🪙 Münzen</td><td>${p.coin}</td></tr>
         <tr><td>${RES.skull.icon} ${RES.skull.plural}</td><td>${p.skull}</td><td>${RES.carrot.icon} ${RES.carrot.plural}</td><td>${p.carrot}</td></tr>
-        <tr><td>🏛️ Museum</td><td>${p.museum}</td><td>🐟 Teich</td><td>${p.pond}</td></tr>
+        <tr><td>🏛️ Museum</td><td>${p.museum}</td><td>🐟 Teich</td><td>${p.pond}</td></tr>`}
         ${p.festival != null ? `<tr><td>🎪 ${FESTIVAL.name}</td><td>${p.festival}</td><td></td><td></td></tr>` : ''}
         ${sc.penalty ? `<tr><td>Offene Ziele</td><td>−${sc.penalty}</td><td></td><td></td></tr>` : ''}
         <tr class="sum"><td colspan="3">Gesamt</td><td>${sc.total}</td></tr>
@@ -387,7 +425,7 @@ async function onLocation(key) {
       return;
     }
   }
-  if (key === 'farm' && !R.farmValidColumns(S, sel[0].value).length) {
+  if (key === 'farm' && !isW() && !R.farmValidColumns(S, sel[0].value).length) {
     toast(`Keine freie Farm-Spalte für eine ${sel[0].value}.`);
     return;
   }
@@ -395,10 +433,18 @@ async function onLocation(key) {
   const snap = clone(S);
   let ok = false;
   try {
-    if (key === 'farm') ok = await flowFarm(sel[0]);
-    if (key === 'lake') ok = await flowLake(sel[0]);
-    if (key === 'mines') ok = await flowMines(sel[0], sel[1]);
-    if (key === 'town') ok = await flowTown(sel[0]);
+    if (isW()) {
+      if (key === 'farm') ok = await W.flowTrees(ctx, sel[0]);
+      if (key === 'lake') ok = await W.flowLake(ctx, sel[0]);
+      if (key === 'mines') ok = await W.flowMines(ctx, sel[0], sel[1]);
+      if (key === 'town') ok = await W.flowTown(ctx, sel[0]);
+      if (key === 'pocket') ok = await W.flowPocket(ctx, sel[0]);
+    } else {
+      if (key === 'farm') ok = await flowFarm(sel[0]);
+      if (key === 'lake') ok = await flowLake(sel[0]);
+      if (key === 'mines') ok = await flowMines(sel[0], sel[1]);
+      if (key === 'town') ok = await flowTown(sel[0]);
+    }
   } catch (e) {
     console.error(e);
     toast('Fehler im Ablauf – Aktion zurückgesetzt.');
@@ -420,7 +466,7 @@ async function onLocation(key) {
 }
 
 function afterAction() {
-  for (const n of R.updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
+  for (const n of ENG().updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
   if (!diceIn('avail').length && !S.townDie) toast('Keine Würfel mehr – „Tag beenden“ tippen.');
 }
 
@@ -689,6 +735,19 @@ async function rerollTray() {
     save(); render();
     return;
   }
+  if (isW()) {
+    if (!avail.length) return;
+    if (!W.canModify(S)) { toast('Keine 🥕, 🍅 oder 🌽 zum Ändern der Würfel.'); return; }
+    const snap = clone(S);
+    busy = true;
+    const msg = await W.trayModify(ctx, avail, selected);
+    busy = false;
+    promptEl.hidden = true;
+    if (msg) { history.push(snap); toast(msg); } else S = snap;
+    selected.clear();
+    save(); render();
+    return;
+  }
   if (R.have(S, 'carrot') < 1) { toast(`Kein(e) ${RES.carrot.name} zum Neuwürfeln.`); return; }
   let list = avail.filter((d) => selected.has(d.id));
   if (!list.length) list = avail;
@@ -713,7 +772,7 @@ async function newGameDialog() {
           <select id="optGoals"><option value="1">1 Ziel</option><option value="2">2 Ziele</option><option value="3">3 Ziele</option><option value="6">Alle 6 (Sandbox)</option></select>
         </label>
         <label class="check"><input type="checkbox" id="optRelaxed"> Entspannt-Variante (man kann nicht verlieren, −10 Punkte je offenem Ziel)</label>
-        ${FESTIVAL ? `<label class="check"><input type="checkbox" id="optFestival" checked> ${FESTIVAL.name} an Tag ${FESTIVAL.day} (optionale Bonuspunkte)</label>` : ''}
+        ${FESTIVAL ? `<label class="check"><input type="checkbox" id="optFestival" checked> ${FESTIVAL.name} an Tag ${FESTIVAL.day} (optional${FESTIVAL.kind === 'gift' ? ', Wichteln' : ', Bonuspunkte'})</label>` : ''}
       </div>`,
     buttons: [{ key: 'cancel', label: 'Abbrechen' }, { key: 'go', label: 'Ziel auswürfeln', primary: true }],
     read: () => ({
@@ -732,6 +791,7 @@ async function newGameDialog() {
   selected.clear();
   render();
   busy = true;
+  if (isW() && S.festivalOn) await W.feastSetup(ctx);
   const goalDie = { value: 1 };
   while (S.goals.length < S.goalCount) {
     if (S.goalCount === 6) { S.goals = [1, 2, 3, 4, 5, 6]; break; }
@@ -816,6 +876,7 @@ function showScores() {
 }
 
 function rulesHtml() {
+  if (isW()) return W.rulesHtml();
   const c = RES.carrot;
   const f = RES.flower;
   const m = RES.skull;
@@ -883,9 +944,7 @@ async function onFile(file, expected) {
   try {
     const variant = await detectVariant(bytes);
     if (!variant || !SHEETS[variant]) {
-      $('#welcomeError').textContent = variant === 'winter'
-        ? 'Das ist der Winter-Bogen – der wird noch nicht unterstützt.'
-        : 'Diese PDF sieht nicht nach einem bekannten „A Simple Life“-Bogen aus.';
+      $('#welcomeError').textContent = 'Diese PDF sieht nicht nach einem bekannten „A Simple Life“-Bogen aus.';
       return;
     }
     if (expected && expected !== variant) toast(`Erkannt als „${SHEETS[variant].title}“.`, 4000);
@@ -903,7 +962,7 @@ async function showChooser() {
   const have = await storedVariants();
   const list = $('#sheetList');
   list.replaceChildren();
-  const variants = [...Object.values(SHEETS), { key: 'winter', title: 'Winter', subtitle: 'Hochformat · eigene Regeln', soon: true }];
+  const variants = Object.values(SHEETS);
   for (const v of variants) {
     const card = document.createElement('div');
     card.className = `sheet-card${have.includes(v.key) ? ' ready' : ''}${v.soon ? ' soon' : ''}`;

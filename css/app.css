@@ -107,6 +107,7 @@ button.glow { animation: glow 1.4s ease-in-out infinite; background: var(--accen
 .mk-check { stroke: var(--mk-check); }
 .mk-circle { stroke: var(--mk-circle); }
 .mk-cross { stroke: var(--mk-cross); }
+.mk-digit { fill: var(--mk-circle); font-family: "Marker Felt", "Chalkboard SE", "Comic Sans MS", cursive; font-weight: 700; text-anchor: middle; pointer-events: none; }
 
 .sheet-die { pointer-events: none; }
 .sheet-die .die-body { fill: #fffdf6; stroke: #3a2c1e; stroke-width: 7; }
@@ -210,3 +211,7 @@ body[data-sheet="halloween"] .brand { color: #ffae5c; }
   .invsum { gap: 4px; font-size: 13px; }
   #btnUndo { font-size: 0; } #btnUndo::before { content: "↶"; font-size: 18px; }
 }
+
+/* Winter */
+body[data-sheet="winter"] { --bg: #17283a; --bg2: #1f3650; }
+body[data-sheet="winter"] .brand { color: #a9dcff; }

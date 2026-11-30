@@ -40,9 +40,9 @@ export async function detectVariant(bytes) {
   const page = await doc.getPage(1);
   const vp = page.getViewport({ scale: 1 });
   if (vp.width > vp.height) return 'classic';
-  const text = (await page.getTextContent()).items.map((i) => i.str).join(' ').toLowerCase();
+  const text = (await page.getTextContent()).items.map((i) => i.str).join('').replace(/\s+/g, '').toLowerCase();
   if (text.includes('alloween') || text.includes('hallo') || text.includes('goblin')) return 'halloween';
-  if (text.includes('winter') || text.includes('rules v1.4') || text.includes('fireplace')) return 'winter';
+  if (text.includes('winter') || text.includes('rulesv1.4') || text.includes('fireplace')) return 'winter';
   return null;
 }
 
