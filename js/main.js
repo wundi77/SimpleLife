@@ -86,8 +86,15 @@ function renderTrays() {
     b.addEventListener('click', () => onDieClick(d));
     return b;
   };
-  $('#diceAvail').replaceChildren(...diceIn('avail').map(mk));
-  $('#diceUsed').replaceChildren(...diceIn('used').map(mk));
+  // Alle Würfel bleiben an ihrem Platz; benutzte werden nur ausgegraut
+  $('#diceAvail').replaceChildren(...(S ? S.dice : []).map((d) => {
+    const b = mk(d);
+    if (d.where !== 'avail') {
+      b.classList.add('used');
+      if (d.where === 'fire') { b.classList.add('fire'); b.title = 'Liegt auf dem Kamin'; }
+    }
+    return b;
+  }));
 
   const guided = S && S.mode === 'guided';
   const avail = diceIn('avail');

@@ -67,8 +67,9 @@ button.glow { animation: glow 1.4s ease-in-out infinite; background: var(--accen
 .error { color: var(--bad); font-weight: 600; min-height: 1em; }
 
 /* ---------------------------------------------------------------- Layout */
-#app { height: 100%; display: flex; flex-direction: column;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+#app { height: 100%; height: 100dvh; display: flex; flex-direction: column;
+  /* unten nur ein Rest des Home-Indikator-Abstands: sonst bleibt ein leerer Streifen */
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) max(0px, calc(env(safe-area-inset-bottom) - 14px)) env(safe-area-inset-left); }
 .topbar { height: var(--top-h); flex: none; display: flex; align-items: center; gap: 12px; padding: 0 12px;
   background: var(--bg2); border-bottom: 1px solid rgba(255,255,255,.06); }
 .brand { font-weight: 800; letter-spacing: .3px; white-space: nowrap; color: #ffd8a8; }
@@ -81,7 +82,7 @@ button.glow { animation: glow 1.4s ease-in-out infinite; background: var(--accen
 .inv { background: rgba(255,255,255,.06); padding: 3px 7px; border-radius: 7px; }
 .actions { display: flex; gap: 6px; }
 
-.table { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--tray-w) 1fr var(--tray-w); }
+.table { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--tray-w) 1fr; }
 .tray { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 8px; background: rgba(0,0,0,.12); }
 .tray h2 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: #b8c7b5; }
 .tray .dice { display: flex; flex-direction: column; gap: 10px; flex: 1; align-items: center; }
@@ -93,7 +94,9 @@ button.glow { animation: glow 1.4s ease-in-out infinite; background: var(--accen
 .die svg circle, .pdie svg circle { fill: #2b2118; }
 .die.selected { transform: translateY(-2px); filter: drop-shadow(0 0 0 #ffd66b) drop-shadow(0 0 6px #ffcf3f); }
 .die.selected svg rect { fill: #ffe9a6; stroke: #c78a00; }
-.tray.right .die { opacity: .55; width: 54px; height: 54px; }
+.die.used { opacity: .38; filter: grayscale(1); }
+.die.used.fire { opacity: .6; filter: sepia(1) saturate(3) hue-rotate(-20deg); }
+.endday { white-space: nowrap; flex: none; }
 .rolling { animation: roll .14s linear infinite; }
 @keyframes roll { 0% { transform: rotate(-8deg); } 50% { transform: rotate(8deg) scale(1.04); } 100% { transform: rotate(-8deg); } }
 
@@ -196,19 +199,16 @@ body[data-sheet="halloween"] .brand { color: #ffae5c; }
 
 /* Hochkant gehaltener Bildschirm: Würfelleisten oben und unten */
 @media (orientation: portrait) {
-  .table { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; }
+  .table { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
   .tray { flex-direction: row; justify-content: center; padding: 8px 10px; }
   .tray h2 { writing-mode: vertical-rl; transform: rotate(180deg); }
   .tray .dice { flex-direction: row; flex: 0 1 auto; }
   .tray button.small { width: auto; }
-  .tray.right { order: 3; }
-  .tray.right .die { width: 46px; height: 46px; }
 }
 
 @media (max-width: 1100px) {
   :root { --tray-w: 86px; }
   .die { width: 56px; height: 56px; }
-  .tray.right .die { width: 46px; height: 46px; }
   .brand { display: none; }
   .invsum { gap: 4px; font-size: 13px; }
   #btnUndo { font-size: 0; } #btnUndo::before { content: "↶"; font-size: 18px; }
