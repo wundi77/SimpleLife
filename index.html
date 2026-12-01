@@ -36,6 +36,7 @@
       <div class="status">
         <span id="dayLabel" class="day">Tag –/10</span>
         <button id="btnEndDay" class="small endday">Tag beenden</button>
+        <button id="oppChip" class="small opp" hidden></button>
         <span id="goalChips" class="chips"></span>
         <span id="invSummary" class="invsum"></span>
       </div>
@@ -51,6 +52,7 @@
       <aside class="tray left">
         <div class="dice" id="diceAvail"></div>
         <button id="btnReroll" class="small">🥕 Neu würfeln</button>
+        <button id="btnTrade" class="small" hidden title="1 Karotte oder Münze an den Gegner geben, eigener Würfel ±1">🤝 Handel</button>
       </aside>
 
       <section class="board-wrap" id="boardWrap">
@@ -64,6 +66,10 @@
           <div class="prompt-text"></div>
           <div class="prompt-dice"></div>
           <div class="prompt-buttons"></div>
+        </div>
+        <div class="offer" id="offer" hidden>
+          <div class="offer-text"></div>
+          <div class="offer-buttons"></div>
         </div>
         <div class="toast" id="toast"></div>
       </section>

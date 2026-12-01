@@ -228,3 +228,27 @@ body[data-sheet="winter"] .brand { color: #a9dcff; }
   body[data-sheet="winter"] .invsum { margin-left: 0; }
 }
 #btnZoom.active { background: #ffd8a8; color: #2a1d10; }
+
+/* Duell */
+body[data-sheet="duel"] { --bg: #1d2a33; --bg2: #26394a; }
+body[data-sheet="duel"] .brand { color: #ffd27a; }
+.dice-label { font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .8px; color: #b8d3e8; margin-top: 2px; }
+.die.common svg rect { fill: #e6f1ff; stroke: #2f5d8a; }
+.die.common.selected svg rect { fill: #ffe9a6; stroke: #c78a00; }
+.opp { white-space: nowrap; flex: none; background: #2f5d8a; color: #fff; }
+.opp.active { background: #ffd8a8; color: #2a1d10; }
+.chip.pending { background: #c78a00; color: #fff; }
+.chip.lost { opacity: .7; }
+.prompt .room { font-size: 26px; letter-spacing: 3px; font-family: ui-monospace, Menlo, monospace; }
+.offer { position: absolute; left: 50%; top: 56px; transform: translateX(-50%); z-index: 7;
+  background: #fff7e0; color: var(--ink); border: 2px solid #c78a00; border-radius: 14px; padding: 10px 14px;
+  box-shadow: 0 10px 30px rgba(0,0,0,.4); display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; max-width: min(560px, 90%); }
+.offer-text { flex: 1 1 240px; font-size: 15px; line-height: 1.35; }
+.offer-buttons { display: flex; gap: 6px; }
+@media (orientation: portrait) {
+  .dice-label { writing-mode: vertical-rl; transform: rotate(180deg); margin: 0; }
+}
+@media (max-width: 1100px) {
+  body[data-sheet="duel"] .topbar { height: auto; min-height: var(--top-h); padding-top: 5px; padding-bottom: 5px; }
+  body[data-sheet="duel"] .status { flex-wrap: wrap; row-gap: 5px; }
+}

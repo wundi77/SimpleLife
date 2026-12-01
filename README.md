@@ -17,6 +17,7 @@ Kreuze als eigene Ebene darüber, würfelt virtuell und kennt die Regeln.
 | Klassisch | `A Simple Life Landscape Sheets - v1.3.4.pdf` | Querformat |
 | Halloween | `A Simple Life - v1.3.4 - Halloween_Sheet.pdf` | Hochformat, gleiche Regeln, optionales **Kürbisfest** an Tag 6 |
 | Winter | `A Simple Life Winter Sheet.pdf` | Hochformat, **eigene Regeln** (Bäume, Kamin, Saloon, Pocket Mine, Schatztruhe …), optionales **Winterfest** (Wichteln) |
+| Duell | `A Simple Life v1.3.4 - Competetive Sheet.pdf` oder `A Simple Life v1.3.4 - Different Ways to Play.pdf` (Seite 10) | Hochformat, **2 Spieler auf 2 Geräten** (Mac ↔ iPad, iPad ↔ iPad) |
 
 Beim Start wählt man den Bogen; jede PDF wird einmal pro Gerät geladen (auch per
 Drag & Drop, der Bogen wird automatisch erkannt). Spielstand und Bestenliste werden je
@@ -44,6 +45,39 @@ Bogen getrennt gespeichert. Hochformat-Bögen spielt man am iPad am besten hochk
 > Safari über *Ablage → Zum Dock hinzufügen* installieren. Safari löscht sonst unter
 > Umständen die lokal gespeicherte PDF, den Spielstand und die Bestenliste, wenn die
 > Seite längere Zeit nicht geöffnet wurde.
+
+## Duell (2-Player Competitive)
+
+Jeder spielt auf seinem eigenen Gerät mit eigenem Bogen. Ein Gerät tippt auf
+**„Duell eröffnen“**, würfelt die gemeinsamen Ziele aus und zeigt einen Raumcode
+(z. B. `HKRT-47`). Das andere Gerät gibt den Code unter **„Duell beitreten“** ein.
+
+- **Würfel:** 2 eigene je Spieler, dazu 3 **gemeinsame**, die das eröffnende Gerät würfelt
+  und an beide verteilt. Die App schreibt sie in den Kalender und streicht sie beim
+  Benutzen. Gemeinsame Würfel lassen sich nicht verändern (kein Neuwürfeln, keine
+  Spitzhacke, kein Handel). Lösen sie See oder Minen aus, wird mit einem Ersatzwürfel
+  gewürfelt.
+- **Ziele** werden erst am Tagesende abgehakt. Der nächste Tag beginnt, sobald beide
+  „Tag beenden“ getippt haben. Dabei wertet die App „1st“ aus (gleicher Tag: beide).
+- **Handel** (🤝 in der Würfelleiste und in den Abläufen von See, Minen und Kampf): 1 Karotte
+  oder 1 Münze an den Gegner geben, um einen **eigenen** Würfel um ±1 zu ändern. Das
+  Karotten-Angebot erscheint beim Gegner als Banner mit *Annehmen/Ablehnen*, eine
+  Münze wird automatisch angenommen. Handel lässt sich nicht rückgängig machen.
+- **Gegner ansehen:** Oben auf den Namen tippen, dann wird sein Bogen nur zum Ansehen angezeigt
+  (grün = verbunden, gelb = verbindet, rot = getrennt).
+- **Wertung** wie klassisch plus Feld „Goals“ (5 je Ziel, +5 für „1st“). Man verliert
+  nicht durch offene Ziele. Bei Gleichstand gewinnen die meisten Karotten, dann Münzen.
+
+**Verbindung:** WebRTC-Datenkanal über [PeerJS](https://peerjs.com) (MIT, in
+`vendor/peerjs`). Der kostenlose öffentliche PeerJS-Dienst vermittelt nur den
+Verbindungsaufbau (er sieht den Raumcode und die IP-Adressen), die Spieldaten laufen
+direkt zwischen den Geräten. Bricht die Verbindung ab, etwa weil das iPad in den Ruhezustand geht,
+verbinden sich die Geräte selbst neu. Der Spielstand liegt auf beiden Geräten.
+Zum Testen auf einem Rechner: zwei Tabs mit `?slot=A&net=local` bzw.
+`?slot=B&net=local` (Verbindung über BroadcastChannel statt Internet).
+
+Die Graustufen- und die handgezeichnete Fassung des Duell-Bogens (Seite 11/12) werden
+nicht unterstützt.
 
 ## Auslegungen, wo die Regeln offen sind
 
@@ -75,6 +109,13 @@ Bogen getrennt gespeichert. Hochformat-Bögen spielt man am iPad am besten hochk
 - **Winterfest**: Der Bonus (Geschenk des ausgewürfelten Schenkers) gibt es nur, wenn
   man selbst etwas verschenkt hat.
 
+### Duell
+
+- **Handel:** Der Gebende ändert seinen eigenen Würfel (eigene Würfel, See-, Minen- und
+  Kampfwürfe, auch Ersatzwürfel), nicht den des Gegners. Ist das Inventar des
+  Empfängers voll, verfällt das Geschenk.
+- **Ziele, die man erst nach dem Gegner erfüllt**, bringen 5 Punkte ohne „1st“.
+
 ## Lokal starten
 
 ```bash
@@ -97,6 +138,7 @@ unkritisch – ohne eigenen Spielbogen ist die App nicht spielbar.
 ## Technik
 
 Statische Web-App ohne Build-Schritt: HTML, CSS, ES-Module.
-PDF-Darstellung mit [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0, in `vendor/pdfjs`).
+PDF-Darstellung mit [PDF.js](https://mozilla.github.io/pdf.js/) (Apache-2.0, in `vendor/pdfjs`),
+Duell-Verbindung mit [PeerJS](https://peerjs.com) (MIT, in `vendor/peerjs`).
 Die Feld-Koordinaten in `js/board.js` sind auf den Bogen **v1.3.4 (Querformat)** abgestimmt;
 im Menü zeigt „Feld-Raster zeigen“ alle erkannten Felder zur Kontrolle an.

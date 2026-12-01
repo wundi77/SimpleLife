@@ -324,7 +324,67 @@ const WINTER = {
   },
 };
 
-export const SHEETS = { classic: CLASSIC, halloween: HALLOWEEN, winter: WINTER };
+// ================================================================ Duell (2-Player Competitive)
+// Klassische Regeln, Hochformat. Kalender mit 3 Feldern je Tag (gemeinsame
+// Würfel), Ziele mit „1st“-Kästchen, Wertungsfeld „Goals“.
+const DUEL = {
+  key: 'duel',
+  duel: true,
+  title: 'Duell',
+  subtitle: 'Hochformat · 2 Spieler auf 2 Geräten',
+  file: 'A Simple Life v1.3.4 - Competetive Sheet.pdf',
+  W: 2831, H: 4000,
+  orientation: 'portrait',
+  res: CLASSIC.res,
+  goals: CLASSIC.goals,
+  duelCal: { x: [2068, 2169, 2271, 2505, 2607, 2709], y: [150, 242, 333, 425, 516] },
+  goalX: 1307, goalY: [108, 195, 282, 370, 457, 545],
+  firstX: 1380, firstY: [113, 200, 287, 375, 462, 550],
+  farmX: [1530, 1659, 1783, 1907, 2032, 2160, 2282, 2404, 2529, 2651],
+  farmY: { 1: 1397, 2: 1273, 3: 1149 }, farmDieY: 1525, farmCol: { y: 1090, h: 380 },
+  farmArea: { x: 1450, y: 1050, w: 1300, h: 540 },
+  mineX: [1464, 1588, 1712, 1836, 1961, 2085],
+  mineY: [2025, 2155, 2284, 2413, 2542, 2672],
+  mineColDieY: 1919, mineRowDieX: 1350,
+  minesArea: { x: 1290, y: 1830, w: 900, h: 940 },
+  lakeX: [408, 593, 783], lakeY: [2810, 2940, 3069], lakeCell: { w: 184, h: 129 },
+  lakeArea: { x: 60, y: 2470, w: 880, h: 740 },
+  pond: CLASSIC.pond,
+  pondX: 2403, pondY: [1845, 1944, 2029, 2117, 2198, 2275, 2376],
+  museum: [
+    ['coral', 'Korallen-Figur', 2407, 2589], ['moai', 'Steinkopf', 2596, 2589],
+    ['egg', 'Drachenei', 2405, 2714], ['ammonite', 'Ammonit', 2596, 2714],
+  ],
+  townDie: { x: 222, y: 895 },
+  townArea: { x: 0, y: 730, w: 1080, h: 1700 },
+  townsfolk: [
+    { key: 'lily', name: 'Lily', cost: 1, gift: 'carrot', giftY: 980, heartY: 1077, heartX: [693, 817, 941] },
+    { key: 'miles', name: 'Miles', cost: 1, gift: 'stone', giftY: 1197, heartY: 1294, heartX: [693, 817, 941] },
+    { key: 'belle', name: 'Belle', cost: 1, gift: 'flower', giftY: 1413, heartY: 1513, heartX: [693, 817, 941] },
+    { key: 'harold', name: 'Harold & Nora', cost: 2, gift: 'heart', giftY: 1630, heartY: 1731, heartX: [741, 864] },
+  ],
+  giftX: 942, folkArea: { x: 400, w: 650 },
+  shopBuyY: [1250, 1355, 1465], shopSellY: [1685, 1785, 1890], shopArea: { x: 95, w: 250 },
+  toolY: [2023, 2125, 2235, 2342], toolBoxX: [593, 820], toolArea: { x: 420, w: 600 },
+  inventory: {
+    carrot: row('inv-carrot', 1, 222, 3502, 13, 89),
+    flower: row('inv-flower', 1, 221, 3607, 13, 88.4),
+    stone: [...row('inv-stone', 1, 224, 3709, 13, 88.2), ...row('inv-stone', 14, 136, 3798, 3, 88)],
+    coin: row('inv-coin', 1, 221, 3899, 13, 88.4),
+    diamond: row('inv-diamond', 1, 1573, 3502, 5, 88.25),
+    heart: row('inv-heart', 1, 1572, 3601, 5, 88.3),
+    skull: [...row('inv-skull', 1, 1561, 3793, 7, 88.2), ...row('inv-skull', 8, 1472, 3884, 8, 88.3)],
+  },
+  invTools: { x: 1572, y: 3692, dx: 88.4 },
+  score: {
+    heart: { x: 2404, y: 3490 }, diamond: { x: 2404, y: 3575 }, tool: { x: 2404, y: 3660 },
+    coin: { x: 2672, y: 3490 }, skull: { x: 2672, y: 3575 }, carrot: { x: 2672, y: 3660 },
+    museum: { x: 2292, y: 3782 }, pond: { x: 2292, y: 3897 }, goals: { x: 2430, y: 3897 }, total: { x: 2635, y: 3850 },
+  },
+  festival: null,
+};
+
+export const SHEETS = { classic: CLASSIC, halloween: HALLOWEEN, winter: WINTER, duel: DUEL };
 
 // ================================================================ aktive Daten
 export let SHEET_KEY = 'classic';
@@ -356,6 +416,8 @@ export let PRINTED;
 export let SCORE_BOX;
 export let FESTIVAL;
 export let WIN = null; // Winter-spezifische Orte (sonst null)
+export let IS_DUEL = false; // Duell-Bogen aktiv?
+export let FIRSTS = []; // Duell: „1st“-Kästchen je Ziel
 export const MUSEUM_POINTS = [0, 3, 8, 15, 25];
 
 export function useSheet(key) {
@@ -375,9 +437,23 @@ export function useSheet(key) {
   };
   if (d.engine === 'winter') { useWinter(d); return; }
   WIN = null;
-  CALENDAR = Array.from({ length: 10 }, (_, i) => ({
-    id: `cal-${i + 1}`, x: d.calX[i % 5], y: d.calY[i < 5 ? 0 : 1], r: 42,
-  }));
+  IS_DUEL = !!d.duel;
+  if (IS_DUEL) {
+    // je Tag 3 Felder für die gemeinsamen Würfel: cal-<Tag>-<1..3>
+    const c = d.duelCal;
+    CALENDAR = [];
+    for (let day = 1; day <= 10; day++) {
+      for (let k = 0; k < 3; k++) {
+        CALENDAR.push({ id: `cal-${day}-${k + 1}`, day, k: k + 1, x: c.x[(day > 5 ? 3 : 0) + k], y: c.y[(day - 1) % 5], r: 40 });
+      }
+    }
+    FIRSTS = d.goals.map((_, i) => ({ id: `first-${i + 1}`, n: i + 1, x: d.firstX, y: d.firstY[i], s: 44 }));
+  } else {
+    CALENDAR = Array.from({ length: 10 }, (_, i) => ({
+      id: `cal-${i + 1}`, x: d.calX[i % 5], y: d.calY[i < 5 ? 0 : 1], r: 42,
+    }));
+    FIRSTS = [];
+  }
   GOALS = d.goals.map(([title, short], i) => ({
     n: i + 1, title, short, id: `goal-${i + 1}`, x: d.goalX, y: d.goalY[i], r: 34,
   }));
@@ -441,6 +517,8 @@ const W_TOOL_DEFS = [
   { key: 'sword', name: 'Schwert', loc: 'Minen', lv: ['Treffer ab 4', 'Treffer ab 3'] },
 ];
 function useWinter(d) {
+  IS_DUEL = false;
+  FIRSTS = [];
   RES = {
     wood: { name: 'Holz', plural: 'Holz', icon: '🪵' },
     carrot: { name: 'Karotte', plural: 'Karotten', icon: '🥕' },
@@ -511,7 +589,8 @@ export const SCORE_CHART = [
 // Alle markierbaren Stellen (für den freien Stift-Modus)
 export function allSpots() {
   const spots = [];
-  CALENDAR.forEach((s) => spots.push({ ...s, kind: 'cal' }));
+  CALENDAR.forEach((s) => spots.push({ ...s, kind: IS_DUEL ? 'calw' : 'cal' }));
+  FIRSTS.forEach((s) => spots.push({ ...s, kind: 'first' }));
   GOALS.forEach((s) => spots.push({ id: s.id, x: s.x, y: s.y, r: s.r, kind: 'goal' }));
   FARM.forEach((c) => c.boxes.forEach((b) => spots.push({ ...b, kind: 'box' })));
   MINES.flat().forEach((m) => spots.push({ id: m.id, x: m.x, y: m.y, s: 100, kind: 'mine' }));

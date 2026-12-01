@@ -1,10 +1,10 @@
 // Service Worker: macht die App offline-fähig. Der Spielbogen liegt
 // separat in IndexedDB und wird hier nicht zwischengespeichert.
-const CACHE = 'asl-v7';
+const CACHE = 'asl-v8';
 const FILES = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
-  './js/main.js', './js/board.js', './js/rules.js', './js/overlay.js', './js/pdfsheet.js', './js/winter.js',
-  './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs',
+  './js/main.js', './js/board.js', './js/rules.js', './js/overlay.js', './js/pdfsheet.js', './js/winter.js', './js/duel.js', './js/net.js',
+  './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/peerjs/peerjs.min.js',
   './icons/icon.svg', './icons/icon-180.png', './icons/icon-512.png',
 ];
 

@@ -40,6 +40,11 @@ export async function detectVariant(bytes) {
   const page = await doc.getPage(1);
   const vp = page.getViewport({ scale: 1 });
   const text = (await page.getTextContent()).items.map((i) => i.str).join('').replace(/\s+/g, '').toLowerCase();
+  // Duell-Bogen: einzeln (Seite trägt nur die Seitenzahl „10“) oder
+  // als Seite 10 im Heft „Different Ways to Play“
+  if (doc.numPages >= 10 && text.includes('differentwaystoplay')) return 'duel';
+  if (text.includes('2-playercompetitive')) return 'rules';
+  if (doc.numPages === 1 && vp.height > vp.width && text === '10') return 'duel';
   // Regelhefte aussortieren (sie liegen oft direkt neben den Bögen)
   if (doc.numPages > 2 || /quickiconguide|quickguide|introduction/.test(text)) return 'rules';
   if (vp.width > vp.height) return 'classic';
@@ -65,10 +70,11 @@ async function meanLuminance(page) {
 let pdfPage = null;
 
 // Prüft und öffnet das PDF. Gibt Warnungen zurück, wenn es nicht nach
-// dem erwarteten Querformat-Bogen aussieht.
+// dem erwarteten Bogen aussieht. Im Heft „Different Ways to Play“ ist der
+// Duell-Bogen Seite 10.
 export async function openSheet(bytes) {
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes).slice() }).promise;
-  const page = await doc.getPage(1);
+  const page = await doc.getPage(doc.numPages >= 10 ? 10 : 1);
   const vp = page.getViewport({ scale: 1 });
   const ratio = vp.width / vp.height;
   const warnings = [];

@@ -5,6 +5,8 @@ import {
 } from './board.js';
 import * as R from './rules.js';
 import * as W from './winter.js';
+import * as D from './duel.js';
+import { Link } from './net.js';
 import { Overlay, dieFaceHtml } from './overlay.js';
 import {
   storedSheet, storeSheet, storedVariants, detectVariant, openSheet, renderSheet,
@@ -22,7 +24,10 @@ const dlg = $('#dlg');
 const SCORE_KEY = 'asl-scores-v1';
 const VARIANT_KEY = 'asl-variant';
 // Spielstand je Bogen (Klassik behält den alten Schlüssel)
-const saveKey = () => (SHEET_KEY === 'classic' ? 'asl-game-v1' : `asl-game-v1-${SHEET_KEY}`);
+// ?slot=B trennt Spielstände (z. B. zwei Duell-Tabs im selben Browser zum Testen)
+const URLQ = new URLSearchParams(location.search);
+const SLOT = (URLQ.get('slot') || '').replace(/[^A-Za-z0-9]/g, '');
+const saveKey = () => (SHEET_KEY === 'classic' ? 'asl-game-v1' : `asl-game-v1-${SHEET_KEY}${SLOT && SHEET_KEY === 'duel' ? `-${SLOT}` : ''}`);
 const spotsList = () => allSpots();
 const carrotIcon = () => RES.carrot.icon;
 
@@ -36,7 +41,8 @@ let showGrid = false;
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const isW = () => SHEET_KEY === 'winter';
-const ENG = () => (isW() ? W : R); // Ziele & Wertung des aktiven Bogens
+const isD = () => SHEET_KEY === 'duel';
+const ENG = () => (isW() ? W : isD() ? D : R); // Ziele & Wertung des aktiven Bogens
 // Schnittstelle für die Winter-Abläufe (winter.js)
 const ctx = {
   S: () => S,
@@ -52,6 +58,7 @@ function save() {
   try {
     localStorage.setItem(saveKey(), JSON.stringify({ S, history: history.slice(-40) }));
   } catch { /* Speicher voll – ignorieren */ }
+  sendState();
 }
 function load() {
   try {
@@ -87,14 +94,27 @@ function renderTrays() {
     return b;
   };
   // Alle Würfel bleiben an ihrem Platz; benutzte werden nur ausgegraut
-  $('#diceAvail').replaceChildren(...(S ? S.dice : []).map((d) => {
+  const nodes = [];
+  (S ? S.dice : []).forEach((d) => {
     const b = mk(d);
     if (d.where !== 'avail') {
       b.classList.add('used');
       if (d.where === 'fire') { b.classList.add('fire'); b.title = 'Liegt auf dem Kamin'; }
     }
-    return b;
-  }));
+    if (d.common) {
+      // Duell: gemeinsame Würfel (unveränderlich, stehen im Kalender)
+      if (d.common === 1) {
+        const lab = document.createElement('div');
+        lab.className = 'dice-label';
+        lab.textContent = 'gemeinsam';
+        nodes.push(lab);
+      }
+      b.classList.add('common');
+      b.title = 'Gemeinsamer Würfel – darf nicht verändert werden';
+    }
+    nodes.push(b);
+  });
+  $('#diceAvail').replaceChildren(...nodes);
 
   const guided = S && S.mode === 'guided';
   const avail = diceIn('avail');
@@ -107,15 +127,25 @@ function renderTrays() {
     if (isW()) {
       reroll.textContent = '🎲 Würfel ändern';
       reroll.disabled = busy || !avail.length || !W.canModify(S);
+    } else if (isD()) {
+      const own = avail.filter((d) => !d.common);
+      const k = own.filter((d) => selected.has(d.id)).length;
+      reroll.textContent = k ? `${carrotIcon()} ${k} neu würfeln` : `${carrotIcon()} Eigene neu würfeln`;
+      reroll.disabled = busy || !own.length || R.have(S, 'carrot') < 1;
     } else {
       reroll.textContent = n ? `${carrotIcon()} ${n} neu würfeln` : `${carrotIcon()} Alle neu würfeln`;
       reroll.disabled = busy || !avail.length || R.have(S, 'carrot') < 1;
     }
-  } else {
+  } else if (S.phase === 'setup') {
     reroll.hidden = false;
     reroll.textContent = '🎲 Alle würfeln';
     reroll.disabled = false;
+  } else {
+    reroll.hidden = true;
   }
+  const trade = $('#btnTrade');
+  trade.hidden = !isD() || !S || S.phase !== 'day' || S.mode !== 'guided';
+  trade.disabled = busy || !canTrade() || !avail.some((d) => !d.common);
   const end = $('#btnEndDay');
   end.hidden = !S || S.phase !== 'day';
   end.disabled = busy;
@@ -128,12 +158,21 @@ function renderTop() {
   const chips = $('#goalChips');
   chips.replaceChildren();
   if (S) {
+    const pending = isD() && S.phase === 'day' ? D.metToday(S) : [];
     for (const n of S.goals) {
       const c = document.createElement('span');
       const done = S.marks[`goal-${n}`] === 'ov';
       c.className = `chip${done ? ' done' : ''}`;
-      c.textContent = `${done ? '✓ ' : ''}${GOALS[n - 1].short}`;
-      c.title = GOALS[n - 1].title;
+      let pre = done ? '✓ ' : '';
+      let title = GOALS[n - 1].title;
+      if (isD()) {
+        const f = S.marks[`first-${n}`];
+        if (f === 'v') { pre = '🥇 '; title += ' – als Erste(r) erfüllt'; } else if (f === 'x') title += ' – Gegner war schneller';
+        if (pending.includes(n)) { pre = '⏳ '; c.classList.add('pending'); title += ' – erreicht, wird am Tagesende abgehakt'; }
+        if (f === 'x' && !done) c.classList.add('lost');
+      }
+      c.textContent = `${pre}${GOALS[n - 1].short}`;
+      c.title = title;
       chips.appendChild(c);
     }
   }
@@ -149,7 +188,8 @@ function renderTop() {
       inv.appendChild(s);
     }
   }
-  $('#btnUndo').disabled = busy || !history.length;
+  renderOpp();
+  $('#btnUndo').disabled = busy || !history.length || viewOpp;
   const mode = $('#btnMode');
   mode.textContent = S && S.mode === 'free' ? '✎ Stift: an' : '✎ Stift';
   mode.classList.toggle('active', !!S && S.mode === 'free');
@@ -157,11 +197,22 @@ function renderTop() {
 }
 
 function render() {
+  if (!busy && inbox.length && S) drainInbox();
   if (!S) {
     overlay.render({ marks: {} });
     overlay.clearHotspots();
     renderTrays();
     renderTop();
+    renderWait();
+    return;
+  }
+  if (viewOpp && S.duel && S.duel.opp) {
+    // Duell: Bogen des Gegners nur ansehen
+    overlay.render({ marks: S.duel.opp.marks || {} }, { score: S.duel.oppFinal ? S.duel.oppFinal : null });
+    overlay.clearHotspots();
+    renderTrays();
+    renderTop();
+    renderWait();
     return;
   }
   const sheetDice = [...flowDice];
@@ -173,7 +224,14 @@ function render() {
   });
   renderTrays();
   renderTop();
+  renderWait();
   if (!busy) idleHotspots();
+  if (!busy && S.duel && duelReady()) queueMicrotask(duelProgress);
+}
+function duelReady() {
+  const d = S.duel;
+  if (d.waiting) return !!d.theirs[d.waiting];
+  return S.phase === 'wait' && d.joined && d.resolved === S.day && !!d.commons[S.day + 1];
 }
 
 // ================================================================ Hotspots im Ruhezustand
@@ -222,6 +280,7 @@ function gridHotspots(append) {
 const CYCLE = {
   box: ['', 'v'], cal: ['', 'x'], goal: ['', 'o', 'ov'], inv: ['', 'o', 'ox', 'x'],
   mine: ['', 'x'], lake: ['', 'o', 'x', 'v'], gift: ['', 'x'], write: ['', '1', '2', '3', '4', '5', '6'],
+  calw: ['', '1', '2', '3', '4', '5', '6', '1x', '2x', '3x', '4x', '5x', '6x'], first: ['', 'v', 'x'],
 };
 function freeHotspots() {
   const list = spotsList().map((sp) => ({ key: sp.id, x: sp.x, y: sp.y, r: Math.max(sp.r || (sp.s || 60) / 2, 40), cls: 'free', sp }));
@@ -240,6 +299,7 @@ function freeHotspots() {
 // Zeigt eine Frage unten über dem Bogen; optional Hotspots auf dem Bogen.
 function choose({ text, hot = [], buttons = [], dice = null }) {
   return new Promise((resolve) => {
+    delete promptEl.dataset.wait;
     promptEl.hidden = false;
     promptEl.querySelector('.prompt-text').innerHTML = text;
     const diceBox = promptEl.querySelector('.prompt-dice');
@@ -307,6 +367,7 @@ function showRolling(text, list) {
 
 // ================================================================ Spielablauf
 async function startDay() {
+  if (isD()) { await duelStartDay(); return; }
   S.day += 1;
   if (S.day > 10) { endGame(); return; }
   R.markCalendar(S);
@@ -330,8 +391,27 @@ async function startDay() {
   toast(`Tag ${S.day} – ${diceIn('avail').map((d) => d.value).join(' · ')}${diceIn('fire').length ? ' (1 Würfel am Kamin)' : ''}`);
 }
 
+// Duell: eigene 2 Würfel werfen, gemeinsame aus dem Kalender übernehmen
+async function duelStartDay() {
+  const d = S.duel;
+  S.day += 1;
+  const common = d.commons[S.day];
+  D.writeCommon(S, S.day, common);
+  S.dice.forEach((x) => { x.where = 'avail'; if (x.common) x.value = common[x.common - 1]; });
+  selected.clear();
+  history = [];
+  busy = true;
+  await rollDice(S.dice.filter((x) => !x.common), false);
+  busy = false;
+  R.log(S, `Tag ${S.day} beginnt.`);
+  save();
+  render();
+  toast(`Tag ${S.day} – eigene: ${S.dice.filter((x) => !x.common).map((x) => x.value).join(' · ')} · gemeinsam: ${common.join(' · ')}`, 4000);
+}
+
 async function endDay() {
   if (busy || S.phase !== 'day') return;
+  if (isD() && S.duel) { duelEndDay(); return; }
   pushHistory();
   S.dice.forEach((d) => { d.where = 'used'; });
   S.townDie = null;
@@ -352,6 +432,10 @@ function endGame() {
   ENG().updateGoals(S, true);
   const sc = ENG().score(S);
   S.result = sc;
+  if (isD() && S.duel) {
+    S.duel.final = { total: sc.total, carrots: sc.carrots, coins: sc.coins, parts: sc.parts };
+    send({ t: 'final', final: S.duel.final });
+  }
   const counts = S.relaxed || sc.won;
   if (counts && !S.scoreSaved) {
     const list = JSON.parse(localStorage.getItem(SCORE_KEY) || '[]');
@@ -372,6 +456,7 @@ function endGame() {
 }
 
 function showResult() {
+  if (isD() && S.duel) { showDuelResult(); return; }
   const sc = ENG().score(S);
   const rk = R.rank(sc.total);
   const p = sc.parts;
@@ -403,7 +488,7 @@ function showResult() {
 
 // ---------------------------------------------------------------- Aktivierung
 function onDieClick(d) {
-  if (!S || busy) return;
+  if (!S || busy || viewOpp) return;
   if (S.mode === 'free') {
     pushHistory();
     d.where = d.where === 'avail' ? 'used' : 'avail';
@@ -439,8 +524,15 @@ async function onLocation(key) {
     return;
   }
   busy = true;
+  tradeDone = false;
   const snap = clone(S);
   let ok = false;
+  // Duell: gemeinsame Würfel bleiben unverändert – See und Minen würfeln
+  // mit einem Ersatzwürfel weiter
+  const orig = [...sel];
+  if (isD() && (key === 'lake' || key === 'mines')) {
+    sel.forEach((d, i) => { if (d.common) sel[i] = { id: `${d.id}-s`, value: d.value, where: 'avail' }; });
+  }
   try {
     if (isW()) {
       if (key === 'farm') ok = await W.flowTrees(ctx, sel[0]);
@@ -460,9 +552,16 @@ async function onLocation(key) {
     ok = false;
   }
   flowDice = [];
+  if (ok && isD()) {
+    orig.forEach((d, i) => {
+      if (sel[i] !== d) d.where = sel[i].where;
+      if (d.common && d.where === 'used') D.crossCommon(S, S.day, d.common);
+    });
+  }
   if (ok) {
     history.push(snap);
     if (history.length > 40) history.shift();
+    if (tradeDone) history = [];
     afterAction();
   } else {
     S = snap;
@@ -476,6 +575,14 @@ async function onLocation(key) {
 
 function afterAction() {
   for (const n of ENG().updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
+  if (isD()) {
+    S.duel.told = S.duel.told || [];
+    for (const n of D.metToday(S)) {
+      if (S.duel.told.includes(n)) continue;
+      S.duel.told.push(n);
+      toast(`⏳ Ziel erreicht: ${GOALS[n - 1].title} – wird am Tagesende abgehakt.`, 4500);
+    }
+  }
   if (!diceIn('avail').length && !S.townDie) toast('Keine Würfel mehr – „Tag beenden“ tippen.');
 }
 
@@ -516,17 +623,22 @@ async function flowLake(d) {
   const rod = R.toolLevel(S, 'rod');
   const fd = { x: cell.x - 50, y: cell.y, size: 80, value: d.value };
   flowDice = [fd];
+  let [r] = await rollDice([d], true, `Angeln … (benötigt ${cell.need}+)`);
   for (;;) {
-    const [r] = await rollDice([d], true, `Angeln … (benötigt ${cell.need}+)`);
     fd.value = r;
     const total = r + rod;
     const ok = total >= cell.need;
     const choice = await choose({
       text: `<b>See</b> – Wurf ${r}${rod ? ` + ${rod} (Angel) = ${total}` : ''}, benötigt ${cell.need}+ → ${ok ? '<span class="good">Fang!</span>' : `<span class="bad">daneben${S.marks[cell.id] === 'o' ? ' (2. Fehlversuch – Feld wird gestrichen)' : ''}</span>`}`,
       dice: [{ value: r }],
-      buttons: [carrotBtn(), { key: 'ok', label: 'Weiter', primary: true }],
+      buttons: [carrotBtn(), tradeBtn(), { key: 'ok', label: 'Weiter', primary: true }],
     });
-    if (choice.btn === 'reroll') { R.lose(S, 'carrot'); continue; }
+    if (choice.btn === 'reroll') { R.lose(S, 'carrot'); [r] = await rollDice([d], true, `Angeln … (benötigt ${cell.need}+)`); continue; }
+    if (choice.btn === 'trade') {
+      const t = await doTrade([{ label: 'Angel-Wurf', value: r }]);
+      if (t) { r += t.delta; d.value = r; }
+      continue;
+    }
     if (ok) {
       S.marks[cell.id] = 'v';
       const got = R.gainItems(S, cell.items);
@@ -586,6 +698,7 @@ async function flowMines(d1, d2) {
       });
     }
     btns.push(carrotBtn());
+    btns.push(tradeBtn());
     const res = await choose({
       text: `<b>Minen</b> – Feld wählen (Spalte/Zeile tauschbar).${pick ? ` Spitzhacke: ${pick === 1 ? 'einen' : 'beide'} Würfel ±1.` : ''}${hot.some((h) => h.cls.includes('dead')) ? ' Gestrichene Felder bringen nichts.' : ''}`,
       dice: [{ value: a, label: 'A' }, { value: b, label: 'B' }],
@@ -604,6 +717,11 @@ async function flowMines(d1, d2) {
       const list = which.btn === 'both' ? [d1, d2] : which.btn === 'a' ? [d1] : [d2];
       await rollDice(list, true, 'Neu würfeln …');
       adj = [0, 0];
+      continue;
+    }
+    if (res.btn === 'trade') {
+      const t = await doTrade([{ label: 'A', value: d1.value }, { label: 'B', value: d2.value }]);
+      if (t) { const dd = t.i === 0 ? d1 : d2; dd.value += t.delta; adj[t.i] = 0; }
       continue;
     }
     const i = Number(res.btn.slice(1));
@@ -628,15 +746,21 @@ async function flowMines(d1, d2) {
 
 async function fight(d, k, total) {
   const need = R.swordNeed(S);
+  const roll = async () => (await rollDice([d], true, `Monster${total > 1 ? ` ${k}/${total}` : ''}! Kampf … (Treffer ab ${need})`))[0];
+  let r = await roll();
   for (;;) {
-    const [r] = await rollDice([d], true, `Monster${total > 1 ? ` ${k}/${total}` : ''}! Kampf … (Treffer ab ${need})`);
     const hit = r >= need;
     const res = await choose({
       text: `<b>Monster${total > 1 ? ` ${k}/${total}` : ''}</b> – Wurf ${r}, Treffer ab ${need} → ${hit ? '<span class="good">besiegt!</span>' : '<span class="bad">entkommen</span>'}`,
       dice: [{ value: r }],
-      buttons: [carrotBtn(), { key: 'ok', label: 'Weiter', primary: true }],
+      buttons: [carrotBtn(), tradeBtn(), { key: 'ok', label: 'Weiter', primary: true }],
     });
-    if (res.btn === 'reroll') { R.lose(S, 'carrot'); continue; }
+    if (res.btn === 'reroll') { R.lose(S, 'carrot'); r = await roll(); continue; }
+    if (res.btn === 'trade') {
+      const t = await doTrade([{ label: 'Kampf-Wurf', value: r }]);
+      if (t) { r += t.delta; d.value = r; }
+      continue;
+    }
     R.markSkull(S, hit);
     return;
   }
@@ -724,7 +848,7 @@ async function flowTown(d) {
     toast(h.act());
     S.townDie.value -= 1;
     actions++;
-    for (const n of R.updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
+    for (const n of ENG().updateGoals(S)) toast(`🎉 Ziel erfüllt: ${GOALS[n - 1].title}`, 4000);
   }
   S.townDie = null;
   d.where = 'used';
@@ -758,8 +882,9 @@ async function rerollTray() {
     return;
   }
   if (R.have(S, 'carrot') < 1) { toast(`Kein(e) ${RES.carrot.name} zum Neuwürfeln.`); return; }
-  let list = avail.filter((d) => selected.has(d.id));
-  if (!list.length) list = avail;
+  const rollable = isD() ? avail.filter((d) => !d.common) : avail; // Duell: gemeinsame bleiben
+  let list = rollable.filter((d) => selected.has(d.id));
+  if (!list.length) list = rollable;
   if (!list.length) return;
   pushHistory();
   R.lose(S, 'carrot');
@@ -771,8 +896,525 @@ async function rerollTray() {
   toast(`−1 ${carrotIcon()} · neu: ${list.map((d) => d.value).join(' · ')}`);
 }
 
+// ================================================================ Duell (2 Geräte)
+let link = null; // Verbindung zum anderen Gerät
+let linkStatus = 'offline';
+let viewOpp = false; // Bogen des Gegners ansehen?
+let pendingJoin = null; // Gast: {room, name} bis der Gastgeber den Spielaufbau schickt
+let inbox = []; // Änderungen vom anderen Gerät, die warten, bis kein Ablauf läuft
+const pendingOffers = new Map(); // eigene Karotten-Angebote, warten auf Antwort
+const offerQueue = []; // eingehende Karotten-Angebote
+let tradeDone = false; // im aktuellen Ablauf wurde gehandelt
+const NAME_KEY = 'asl-duel-name';
+const netLocal = () => URLQ.get('net') === 'local';
+const oppName = () => (S && S.duel && S.duel.oppName) || 'Gegner';
+const rid = () => Math.random().toString(36).slice(2, 10);
+
+function send(msg) { return link ? link.send(msg) : false; }
+
+function canTrade() {
+  return isD() && !!S && S.phase === 'day' && !!link && link.connected
+    && (R.have(S, 'carrot') > 0 || R.have(S, 'coin') > 0);
+}
+function tradeBtn() {
+  return { key: 'trade', label: '🤝 Handel ±1', small: true, hidden: !isD(), disabled: !canTrade() };
+}
+
+// Änderungen vom Gegner (Handel) erst anwenden, wenn kein Ablauf läuft –
+// sonst würden sie beim Abbrechen/Zurücksetzen verloren gehen.
+function applyRemote(fn) {
+  inbox.push(fn);
+  if (!busy) { drainInbox(); save(); render(); }
+}
+function drainInbox() {
+  if (!S || busy) return;
+  const list = inbox;
+  inbox = [];
+  list.forEach((fn) => fn(S));
+  history = []; // Handel lässt sich nicht rückgängig machen
+  save();
+}
+
+function connectDuel() {
+  if (link) link.close();
+  const d = S ? S.duel : pendingJoin;
+  if (!d) return;
+  link = new Link({
+    room: d.room,
+    role: d.role,
+    local: netLocal(),
+    onMessage: onNet,
+    onStatus: (st, info) => {
+      linkStatus = st;
+      if (st === 'connected') sendSync();
+      if (info && st !== 'connected') console.info('Duell-Verbindung:', info);
+      renderTop();
+      renderWait();
+    },
+  });
+  linkStatus = 'connecting';
+  link.start();
+}
+function closeDuel() {
+  if (link) link.close();
+  link = null;
+  linkStatus = 'offline';
+  pendingJoin = null;
+  viewOpp = false;
+}
+
+function myStateMsg() {
+  const sc = D.score(S);
+  return { t: 'state', name: S.duel.name, day: S.day, phase: S.phase, marks: S.marks, total: sc.total };
+}
+let stateTimer = null;
+function sendState() {
+  if (!isD() || !S || !S.duel || !link || !link.connected) return;
+  clearTimeout(stateTimer);
+  stateTimer = setTimeout(() => send(myStateMsg()), 300);
+}
+function sendSync() {
+  if (S && S.duel) {
+    const d = S.duel;
+    const msg = {
+      t: 'sync', role: d.role, name: d.name, gameId: d.gameId, mine: d.mine,
+      gifts: d.sent.filter((g) => !g.acked), final: d.final || null,
+    };
+    if (d.role === 'host') Object.assign(msg, { goals: S.goals, commons: d.commons });
+    send(msg);
+    send(myStateMsg());
+  } else if (pendingJoin) {
+    send({ t: 'join', name: pendingJoin.name });
+  }
+}
+
+function onNet(m) {
+  if (!m || !m.t) return;
+  // Gast tritt bei: der Gastgeber schickt den Spielaufbau
+  if (m.t === 'join') { if (S && S.duel) { S.duel.oppName = m.name || S.duel.oppName; sendSync(); } return; }
+  if (m.t === 'sync') {
+    if (!S || !S.duel) {
+      if (pendingJoin && m.role === 'host' && m.goals) { duelCreateGuest(m); sendSync(); } else return;
+    }
+    const d = S.duel;
+    if (m.gameId !== d.gameId) {
+      toast('Der andere Spieler ist in einer anderen Partie.', 5000);
+      return;
+    }
+    d.oppName = m.name || d.oppName;
+    if (d.role === 'host' && !d.joined) { d.joined = true; toast(`${d.oppName} ist beigetreten!`, 3500); }
+    d.joined = true;
+    if (m.commons) Object.assign(d.commons, m.commons);
+    Object.assign(d.theirs, m.mine || {});
+    if (m.final) d.oppFinal = m.final;
+    (m.gifts || []).forEach(receiveGift);
+    save();
+    duelProgress();
+    render();
+    if (S.phase === 'over') showResult();
+    return;
+  }
+  if (!S || !S.duel) return;
+  const d = S.duel;
+  switch (m.t) {
+    case 'state':
+      d.opp = { marks: m.marks, day: m.day, phase: m.phase, total: m.total };
+      d.oppName = m.name || d.oppName;
+      if (viewOpp) render(); else renderTop();
+      break;
+    case 'end':
+      d.theirs[m.day] = m.met || [];
+      save();
+      duelProgress();
+      break;
+    case 'day':
+      d.commons[m.day] = m.common;
+      save();
+      duelProgress();
+      break;
+    case 'gift': receiveGift(m); break;
+    case 'gift-ack': {
+      const g = d.sent.find((x) => x.id === m.id);
+      if (g) { g.acked = true; save(); }
+      break;
+    }
+    case 'offer': offerQueue.push(m); showOffer(); break;
+    case 'offer-cancel': {
+      const i = offerQueue.findIndex((o) => o.id === m.id);
+      if (i >= 0) { offerQueue.splice(i, 1); showOffer(); }
+      break;
+    }
+    case 'offer-res': {
+      const p = pendingOffers.get(m.id);
+      if (p) { pendingOffers.delete(m.id); p(!!m.ok); }
+      break;
+    }
+    case 'final':
+      d.oppFinal = m.final;
+      save();
+      if (S.phase === 'over') showResult();
+      break;
+    default:
+  }
+}
+
+// Münze (muss angenommen werden) bzw. angenommene Karotte gutschreiben – genau einmal
+function receiveGift(g) {
+  const d = S.duel;
+  send({ t: 'gift-ack', id: g.id });
+  if (d.got.includes(g.id)) return;
+  d.got.push(g.id);
+  const res = g.res === 'carrot' ? 'carrot' : 'coin';
+  applyRemote((s) => { R.gain(s, res); });
+  toast(`🤝 ${oppName()} gibt dir 1 ${RES[res].icon} ${RES[res].name} (Handel: Würfel ${g.delta > 0 ? '+1' : '−1'}).`, 4500);
+}
+
+// Eingehendes Karotten-Angebot: eigenes Banner (stört keinen laufenden Ablauf)
+function showOffer() {
+  const box = $('#offer');
+  const o = offerQueue[0];
+  if (!o) { box.hidden = true; return; }
+  const c = RES.carrot;
+  box.querySelector('.offer-text').innerHTML = `🤝 <b>${esc(oppName())}</b> bietet dir 1 ${c.icon} ${c.name} an, um einen eigenen Würfel um ${o.delta > 0 ? '+1' : '−1'} zu ändern.${R.space(S, 'carrot') ? '' : ' <i>(Dein Inventar ist voll – die Karotte würde verfallen.)</i>'}`;
+  const bb = box.querySelector('.offer-buttons');
+  bb.replaceChildren();
+  [['no', 'Ablehnen'], ['yes', 'Annehmen']].forEach(([k, label]) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.className = k === 'yes' ? 'primary small' : 'small';
+    b.addEventListener('click', () => {
+      offerQueue.shift();
+      const ok = k === 'yes';
+      send({ t: 'offer-res', id: o.id, ok });
+      if (ok && !S.duel.got.includes(o.id)) {
+        S.duel.got.push(o.id);
+        applyRemote((s) => { R.gain(s, 'carrot'); });
+        toast(`+1 ${c.icon} von ${oppName()}`);
+      }
+      showOffer();
+    });
+    bb.appendChild(b);
+  });
+  box.hidden = false;
+}
+
+// Handel als Geber: 1 Karotte (darf abgelehnt werden) oder 1 Münze (muss
+// angenommen werden) an den Gegner, dafür eigener Würfel ±1.
+// list: [{label, value}] – Rückgabe {i, delta} oder null
+async function doTrade(list) {
+  if (!canTrade()) { toast('Handel nur mit Verbindung und mit 🥕 oder 🪙 im Inventar.'); return null; }
+  let i = 0;
+  if (list.length > 1) {
+    const w = await choose({
+      text: '<b>Handel</b> – welchen Würfel ändern?',
+      dice: list.map((x) => ({ value: x.value, label: x.label })),
+      buttons: [...list.map((x, k) => ({ key: `d${k}`, label: `${x.label}: ${x.value}`, primary: k === 0 })), { key: 'no', label: 'Abbrechen' }],
+    });
+    if (!w.btn || w.btn === 'no') return null;
+    i = Number(w.btn.slice(1));
+  }
+  const v = list[i].value;
+  const hasC = R.have(S, 'carrot') > 0;
+  const hasM = R.have(S, 'coin') > 0;
+  const c = RES.carrot;
+  const res = await choose({
+    text: `<b>Handel</b> mit ${esc(oppName())}: Du gibst 1 ${c.icon} (darf abgelehnt werden) oder 1 🪙 (muss angenommen werden) und änderst dafür deinen Würfel ${v} um 1.`,
+    dice: [{ value: v }],
+    buttons: [
+      { key: 'c+', label: `+1 für 1 ${c.icon}`, small: true, disabled: !hasC || v >= 6 },
+      { key: 'c-', label: `−1 für 1 ${c.icon}`, small: true, disabled: !hasC || v <= 1 },
+      { key: 'm+', label: '+1 für 1 🪙', small: true, disabled: !hasM || v >= 6 },
+      { key: 'm-', label: '−1 für 1 🪙', small: true, disabled: !hasM || v <= 1 },
+      { key: 'no', label: 'Abbrechen' },
+    ],
+  });
+  if (!res.btn || res.btn === 'no') return null;
+  const what = res.btn[0] === 'c' ? 'carrot' : 'coin';
+  const delta = res.btn[1] === '+' ? 1 : -1;
+  const id = rid();
+  if (what === 'carrot') {
+    promptEl.hidden = false;
+    promptEl.querySelector('.prompt-text').innerHTML = `Warte auf Antwort von ${esc(oppName())} …`;
+    promptEl.querySelector('.prompt-dice').replaceChildren();
+    promptEl.querySelector('.prompt-buttons').replaceChildren();
+    const ok = await new Promise((resolve) => {
+      pendingOffers.set(id, resolve);
+      if (!send({ t: 'offer', id, delta })) { pendingOffers.delete(id); resolve(false); return; }
+      setTimeout(() => {
+        if (pendingOffers.has(id)) { pendingOffers.delete(id); send({ t: 'offer-cancel', id }); resolve(false); }
+      }, 60000);
+    });
+    if (!ok) { toast(`${oppName()} hat die ${c.name} abgelehnt – kein Handel.`, 3500); return null; }
+    R.lose(S, 'carrot');
+    S.duel.sent.push({ id, res: 'carrot', delta, acked: true });
+  } else {
+    R.lose(S, 'coin');
+    const g = { id, res: 'coin', delta, acked: false };
+    S.duel.sent.push(g);
+    send({ t: 'gift', ...g });
+  }
+  tradeDone = true;
+  toast(`🤝 Handel: Würfel ${v} → ${v + delta}`);
+  return { i, delta };
+}
+
+// Handel aus der Würfelleiste: eigener (nicht gemeinsamer) Würfel ±1
+async function trayTrade() {
+  if (busy || !S || S.phase !== 'day') return;
+  const own = diceIn('avail').filter((x) => !x.common);
+  let list = own.filter((x) => selected.has(x.id));
+  if (!list.length) list = own;
+  if (!list.length) return;
+  busy = true;
+  tradeDone = false;
+  const r = await doTrade(list.map((x, k) => ({ label: `Würfel ${k + 1}`, value: x.value })));
+  busy = false;
+  promptEl.hidden = true;
+  if (r) {
+    list[r.i].value += r.delta;
+    history = [];
+  }
+  selected.clear();
+  save();
+  render();
+}
+
+function renderOpp() {
+  const chip = $('#oppChip');
+  if (!isD() || !S || !S.duel) { chip.hidden = true; return; }
+  chip.hidden = false;
+  const dot = linkStatus === 'connected' ? '🟢' : (linkStatus === 'offline' ? '🔴' : '🟡');
+  const o = S.duel.opp;
+  chip.textContent = viewOpp ? `↩ Mein Bogen` : `${dot} ${oppName()}${o ? ` · ${o.total} P.` : ''}`;
+  chip.title = viewOpp ? 'Zurück zum eigenen Bogen' : `Verbindung: ${{ connected: 'verbunden', waiting: 'wartet auf Mitspieler', connecting: 'verbinde …', offline: 'getrennt' }[linkStatus] || linkStatus} – tippen, um den Bogen von ${oppName()} anzusehen`;
+  chip.classList.toggle('active', viewOpp);
+}
+
+// Warte-Hinweis (Duell: auf Mitspieler, Tagesende, gemeinsame Würfel)
+function renderWait() {
+  let text = '';
+  if (!S && pendingJoin) {
+    text = `Verbinde mit Raum <b>${pendingJoin.room}</b> … ${linkStatus === 'connected' ? 'verbunden, warte auf den Spielaufbau.' : '(der Gastgeber muss die App geöffnet haben)'}`;
+  } else if (S && S.duel && S.phase === 'wait') {
+    const d = S.duel;
+    if (d.role === 'host' && !d.joined) text = `Raumcode: <b class="room">${d.room}</b><br>Gib diesen Code auf dem anderen Gerät unter „Duell beitreten“ ein. Warte auf Mitspieler …`;
+    else if (d.waiting) text = `Tag ${d.waiting} beendet. Warte auf ${esc(oppName())} …`;
+    else text = `Warte auf die gemeinsamen Würfel für Tag ${S.day + 1} …`;
+    if (linkStatus !== 'connected' && d.joined) text += ' <i>(Verbindung getrennt – verbinde neu …)</i>';
+  }
+  if (text && !busy) {
+    promptEl.hidden = false;
+    promptEl.dataset.wait = '1';
+    promptEl.querySelector('.prompt-text').innerHTML = text;
+    promptEl.querySelector('.prompt-dice').replaceChildren();
+    const bb = promptEl.querySelector('.prompt-buttons');
+    bb.replaceChildren();
+    if (!S || (S.duel.role === 'host' && !S.duel.joined)) {
+      const b = document.createElement('button');
+      b.className = 'small';
+      b.textContent = 'Abbrechen';
+      b.addEventListener('click', async () => {
+        const k = await showDialog({ title: 'Duell abbrechen?', html: '<p>Die Partie wird beendet.</p>', buttons: [{ key: 'no', label: 'Weiter warten' }, { key: 'yes', label: 'Abbrechen', primary: true }] });
+        if (k !== 'yes') return;
+        closeDuel();
+        S = null;
+        localStorage.removeItem(saveKey());
+        render();
+        newGameDialog();
+      });
+      bb.appendChild(b);
+    }
+  } else if (promptEl.dataset.wait) {
+    delete promptEl.dataset.wait;
+    promptEl.hidden = true;
+  }
+}
+
+// Spielablauf weiterschalten, so weit die Daten beider Geräte reichen
+let progressing = false;
+async function duelProgress() {
+  if (!S || !S.duel || progressing || busy) return;
+  progressing = true;
+  try {
+    const d = S.duel;
+    if (d.waiting && d.theirs[d.waiting]) {
+      const day = d.waiting;
+      const res = D.resolveDay(S, d.mine[day] || [], d.theirs[day] || []);
+      d.waiting = null;
+      d.resolved = day;
+      history = [];
+      for (const r of res) {
+        toast(r.first ? `🥇 Erste(r) bei „${GOALS[r.n - 1].title}“! +10 Punkte` : `${oppName()} war schneller: „${GOALS[r.n - 1].title}“`, 4500);
+      }
+      (d.mine[day] || []).filter((n) => !res.some((r) => r.n === n)).forEach((n) => toast(`✓ Ziel erfüllt: ${GOALS[n - 1].title} (+5)`, 4000));
+      if (day >= 10) { save(); progressing = false; endGame(); return; }
+      if (d.role === 'host' && !d.commons[day + 1]) {
+        d.commons[day + 1] = [R.rollValue(), R.rollValue(), R.rollValue()];
+        send({ t: 'day', day: day + 1, common: d.commons[day + 1] });
+      }
+      save();
+      render();
+    }
+    if (S.phase === 'wait' && !d.waiting && d.joined && d.resolved === S.day && d.commons[S.day + 1]) {
+      S.phase = 'day';
+      progressing = false;
+      await startDay();
+      return;
+    }
+    render();
+  } finally {
+    progressing = false;
+  }
+}
+
+function duelEndDay() {
+  const d = S.duel;
+  const day = S.day;
+  const met = D.metToday(S);
+  d.mine[day] = met;
+  d.waiting = day;
+  S.phase = 'wait';
+  S.dice.forEach((x) => { x.where = 'used'; });
+  S.townDie = null;
+  selected.clear();
+  history = [];
+  save();
+  send({ t: 'end', day, met });
+  render();
+  duelProgress();
+}
+
+function newDuelState({ role, room, name, gameId }) {
+  return { role, room, name, gameId, oppName: '', joined: role === 'guest', mine: {}, theirs: {}, commons: {}, resolved: 0, waiting: null, sent: [], got: [], opp: null, final: null, oppFinal: null };
+}
+function duelDice() {
+  return [
+    { id: 'p1', value: 1, where: 'used' }, { id: 'p2', value: 2, where: 'used' },
+    { id: 'c1', value: 3, where: 'used', common: 1 }, { id: 'c2', value: 4, where: 'used', common: 2 }, { id: 'c3', value: 5, where: 'used', common: 3 },
+  ];
+}
+// Gast: Spielaufbau vom Gastgeber übernehmen
+function duelCreateGuest(m) {
+  S = R.newGame({ goalCount: m.goals.length });
+  S.sheet = SHEET_KEY;
+  S.goals = [...m.goals];
+  S.goals.forEach((g) => { S.marks[`goal-${g}`] = 'o'; });
+  S.dice = duelDice();
+  S.duel = newDuelState({ role: 'guest', room: pendingJoin.room, name: pendingJoin.name, gameId: m.gameId });
+  S.duel.oppName = m.name || '';
+  S.phase = 'wait';
+  pendingJoin = null;
+  history = [];
+  toast(`Verbunden mit ${S.duel.oppName || 'dem Gastgeber'}! Ziele: ${S.goals.map((g) => GOALS[g - 1].short).join(' · ')}`, 5000);
+}
+
+async function duelLobby() {
+  const name = localStorage.getItem(NAME_KEY) || '';
+  const k = await showDialog({
+    title: 'Duell – 2 Spieler',
+    html: `<p>Jeder spielt auf seinem eigenen Gerät mit eigenem Bogen. Ein Gerät eröffnet das Duell und bekommt einen Raumcode, das andere tritt mit diesem Code bei.</p>
+      <div class="opts">
+        <label>Dein Name <input id="optName" maxlength="16" value="${esc(name)}" placeholder="z. B. Anna"></label>
+        <label>Anzahl Ziele (nur beim Eröffnen)
+          <select id="optGoals"><option value="2">2 Ziele</option><option value="3">3 Ziele</option><option value="4">4 Ziele</option></select>
+        </label>
+        <label>Raumcode (nur beim Beitreten) <input id="optRoom" maxlength="7" placeholder="ABCD-23" autocapitalize="characters" autocomplete="off"></label>
+      </div>`,
+    buttons: [{ key: 'cancel', label: 'Abbrechen' }, { key: 'join', label: 'Duell beitreten' }, { key: 'host', label: 'Duell eröffnen', primary: true }],
+    read: () => ({ name: $('#optName').value.trim(), goals: Number($('#optGoals').value), room: $('#optRoom').value }),
+  });
+  if (!k || k.key === 'cancel') return;
+  const nm = (k.values.name || 'Spieler').slice(0, 16);
+  localStorage.setItem(NAME_KEY, nm);
+  closeDuel();
+  history = [];
+  selected.clear();
+  if (k.key === 'join') {
+    const room = D.normRoom(k.values.room);
+    if (!room) { toast('Bitte den 6-stelligen Raumcode eingeben (z. B. ABCD-23).', 4000); duelLobby(); return; }
+    S = null;
+    localStorage.removeItem(saveKey());
+    pendingJoin = { role: 'guest', room, name: nm };
+    connectDuel();
+    render();
+    return;
+  }
+  // Gastgeber: Ziele auswürfeln, gemeinsame Würfel für Tag 1, dann warten
+  S = R.newGame({ goalCount: k.values.goals });
+  S.sheet = SHEET_KEY;
+  S.dice = duelDice();
+  S.duel = newDuelState({ role: 'host', room: D.newRoomCode(), name: nm, gameId: rid() });
+  render();
+  busy = true;
+  const goalDie = { value: 1 };
+  while (S.goals.length < S.goalCount) {
+    const [g] = await rollDice([goalDie], true, 'Gemeinsame Ziele auswürfeln …');
+    if (!S.goals.includes(g)) {
+      S.goals.push(g);
+      S.marks[`goal-${g}`] = 'o';
+      render();
+      toast(`Ziel ${g}: ${GOALS[g - 1].title}`, 3500);
+    }
+    await sleep(400);
+  }
+  busy = false;
+  promptEl.hidden = true;
+  S.duel.commons[1] = [R.rollValue(), R.rollValue(), R.rollValue()];
+  S.phase = 'wait';
+  save();
+  connectDuel();
+  render();
+}
+
+function showDuelResult() {
+  const sc = D.score(S);
+  const d = S.duel;
+  const me = { total: sc.total, carrots: sc.carrots, coins: sc.coins };
+  const o = d.oppFinal;
+  const p = sc.parts;
+  let head;
+  if (!o) head = `<p class="big">Warte auf das Ergebnis von ${esc(oppName())} …</p>`;
+  else {
+    const c = D.compare(me, o);
+    head = `<p class="big ${c > 0 ? 'win' : c < 0 ? 'lose' : ''}">${c > 0 ? '🏆 Du gewinnst!' : c < 0 ? `${esc(oppName())} gewinnt.` : '🤝 Geteilter Sieg!'}</p>
+      <p>${esc(d.name)}: <b>${me.total}</b> · ${esc(oppName())}: <b>${o.total}</b></p>
+      ${D.tieReason(me, o) ? `<p class="muted">${D.tieReason(me, o)}</p>` : ''}`;
+  }
+  const goalsHtml = S.goals.map((n) => {
+    const done = S.marks[`goal-${n}`] === 'ov';
+    const first = S.marks[`first-${n}`] === 'v';
+    return `<li class="${done ? 'ok' : 'no'}">${done ? '✓' : '✗'} ${GOALS[n - 1].title}${first ? ' 🥇' : ''}</li>`;
+  }).join('');
+  showDialog({
+    title: 'Duell – Ende von Tag 10',
+    html: `${head}<ul class="goals">${goalsHtml}</ul>
+      <table class="score">
+        <tr><td>❤️ Herzen</td><td>${p.heart}</td><td>💎 Diamanten</td><td>${p.diamond}</td></tr>
+        <tr><td>⬆️ Werkzeuge</td><td>${p.tool}</td><td>🪙 Münzen</td><td>${p.coin}</td></tr>
+        <tr><td>${RES.skull.icon} ${RES.skull.plural}</td><td>${p.skull}</td><td>${RES.carrot.icon} ${RES.carrot.plural}</td><td>${p.carrot}</td></tr>
+        <tr><td>🏛️ Museum</td><td>${p.museum}</td><td>🐟 Teich</td><td>${p.pond}</td></tr>
+        <tr><td>🎯 Ziele (5 + 5 für 1st)</td><td>${p.goals}</td><td></td><td></td></tr>
+        <tr class="sum"><td colspan="3">Gesamt</td><td>${sc.total}</td></tr>
+      </table>`,
+    buttons: [{ key: 'opp', label: `Bogen von ${oppName()}` }, { key: 'new', label: 'Neues Duell', primary: true }, { key: 'close', label: 'Bogen ansehen' }],
+  }).then((k) => {
+    if (k === 'new') newGameDialog();
+    if (k === 'opp') { viewOpp = true; render(); }
+  });
+}
+
+function esc(t) { return String(t || '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+
 // ================================================================ Neues Spiel
 async function newGameDialog() {
+  if (isD()) {
+    if (S && S.duel && S.phase !== 'over' && S.day > 0) {
+      const ok = await showDialog({ title: 'Duell verlassen?', html: `<p>Die laufende Partie gegen ${esc(oppName())} wird beendet.</p>`, buttons: [{ key: 'no', label: 'Weiterspielen' }, { key: 'yes', label: 'Neues Duell', primary: true }] });
+      if (ok !== 'yes') return;
+    }
+    await duelLobby();
+    return;
+  }
   const k = await showDialog({
     title: 'Neues Spiel',
     html: `<p>Ein Ziel wird ausgewürfelt. Mehr Ziele = schwerer.</p>
@@ -886,6 +1528,21 @@ function showScores() {
 
 function rulesHtml() {
   if (isW()) return W.rulesHtml();
+  if (isD()) {
+    return `
+<div class="rules">
+<p><b>Duell (2 Spieler):</b> Es gelten die klassischen Regeln mit diesen Änderungen:</p>
+<ul>
+<li><b>Würfel:</b> Jeder hat 2 eigene Würfel. Dazu kommen 3 <b>gemeinsame</b> Würfel, die der Gastgeber würfelt; beide tragen sie in den Kalender ein. Benutzt du einen, wird er in deinem Kalender gestrichen. Gemeinsame Würfel dürfen nicht verändert werden. Lösen sie See oder Minen aus, wird mit einem Ersatzwürfel weitergewürfelt – der darf normal neu gewürfelt werden.</li>
+<li><b>Ziele</b> (gemeinsam, mindestens 2): Erfüllte Ziele werden erst am <b>Tagesende</b> abgehakt. Wer ein Ziel als Erste(r) erfüllt, hakt „1st“ ab, der andere streicht es. Am selben Tag erfüllt: beide bekommen „1st“. Ziel = 5 Punkte, „1st“ = +5.</li>
+<li><b>Tagesende:</b> Der nächste Tag beginnt, wenn beide „Tag beenden“ getippt haben.</li>
+<li><b>Handel</b> (🤝): Jederzeit am Tag gibst du dem Gegner 1 ${RES.carrot.icon} oder 1 🪙 und änderst dafür einen <b>eigenen</b> Würfel um ±1 (eigene Würfel, See-, Minen- oder Kampfwurf). Eine Karotte darf der Gegner ablehnen (dann passiert nichts), eine Münze muss er annehmen.</li>
+<li><b>Sieg:</b> Man verliert nicht durch offene Ziele. Die höchste Punktzahl gewinnt; bei Gleichstand die meisten Karotten, dann die meisten Münzen, sonst geteilter Sieg.</li>
+</ul>
+<p><b>Verbindung:</b> Ein Gerät eröffnet das Duell und zeigt einen Raumcode, das andere tritt damit bei. Der öffentliche PeerJS-Dienst vermittelt nur den Verbindungsaufbau; die Spieldaten laufen direkt zwischen den Geräten. Bricht die Verbindung ab, verbinden sich die Geräte von selbst neu.</p>
+<p><b>Gegner ansehen:</b> Oben auf den Namen des Gegners tippen.</p>
+</div>`;
+  }
   const c = RES.carrot;
   const f = RES.flower;
   const m = RES.skull;
@@ -910,7 +1567,7 @@ async function menu() {
     title: 'Menü',
     html: '<p class="muted">A Simple Life – ein Roll & Write von Clint Ghosn. Diese App ist ein privater digitaler Begleiter und nutzt deinen eigenen Spielbogen.</p>',
     buttons: [
-      { key: 'new', label: 'Neues Spiel', primary: true },
+      { key: 'new', label: isD() ? 'Neues Duell' : 'Neues Spiel', primary: true },
       { key: 'scores', label: 'Bestenliste' },
       { key: 'rules', label: 'Kurzregeln' },
       { key: 'grid', label: showGrid ? 'Feld-Raster aus' : 'Feld-Raster zeigen' },
@@ -927,6 +1584,8 @@ async function menu() {
 
 // ================================================================ Bogen laden / wählen
 async function activate(variant, bytes) {
+  closeDuel();
+  inbox = [];
   useSheet(variant);
   localStorage.setItem(VARIANT_KEY, variant);
   document.body.dataset.sheet = variant;
@@ -977,7 +1636,7 @@ async function showChooser() {
   for (const v of variants) {
     const card = document.createElement('div');
     card.className = `sheet-card${have.includes(v.key) ? ' ready' : ''}${v.soon ? ' soon' : ''}`;
-    card.innerHTML = `<div class="sc-thumb ${v.orientation || 'portrait'}">${v.key === 'halloween' ? '🎃' : v.key === 'winter' ? '❄️' : '🥕'}</div>
+    card.innerHTML = `<div class="sc-thumb ${v.orientation || 'portrait'}">${v.key === 'halloween' ? '🎃' : v.key === 'winter' ? '❄️' : v.key === 'duel' ? '⚔️' : '🥕'}</div>
       <div class="sc-text"><b>${v.title}</b><span>${v.subtitle}</span>
       <small>${v.soon ? 'in Arbeit' : (have.includes(v.key) ? '✓ Bogen geladen' : 'PDF noch nicht geladen')}</small></div>`;
     if (!v.soon) {
@@ -1077,6 +1736,10 @@ function revealHotspots() {
 
 function start() {
   if (load() && S) {
+    if (isD() && S.duel) {
+      if (S.phase === 'setup') { S = null; newGameDialog(); return; }
+      connectDuel();
+    }
     render();
     if (S.phase === 'over') showResult();
     if (S.phase === 'setup') newGameDialog();
@@ -1114,6 +1777,14 @@ function bind() {
     if ((e.key === '-' || e.key === '_') && zoom !== 1) setZoom(1);
   });
   $('#btnReroll').addEventListener('click', rerollTray);
+  $('#btnTrade').addEventListener('click', trayTrade);
+  $('#oppChip').addEventListener('click', () => {
+    if (!S || !S.duel) return;
+    if (!viewOpp && !S.duel.opp) { toast(`Noch keine Daten von ${oppName()}.`); return; }
+    if (busy && !viewOpp) return;
+    viewOpp = !viewOpp;
+    render();
+  });
   $('#btnEndDay').addEventListener('click', async () => {
     if (S.phase !== 'day' || busy) return;
     const left = diceIn('avail').length;
@@ -1156,6 +1827,7 @@ async function init() {
 // Für Tests/Debugging
 window.ASL = {
   get state() { return S; }, activate, start, render, showChooser,
+  get link() { return link; },
   async loadFile(bytes, name = 'test.pdf') { await onFile(new File([bytes], name)); },
   grid() { showGrid = !showGrid; render(); },
 };

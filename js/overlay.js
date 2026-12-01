@@ -64,10 +64,12 @@ export function drawMark(g, id, mark) {
   if (!sp || !mark) return;
   const r = sizeOf(sp);
   const { x, y } = sp;
-  if (/^[1-6]$/.test(mark)) {
-    // geschriebene Zahl (Winter: Bäume)
+  const dm = /^([1-6])(x?)$/.exec(mark);
+  if (dm) {
+    // geschriebene Zahl (Winter: Bäume, Duell: gemeinsame Würfel), ggf. gestrichen
     const t = el('text', { x: x + jitter(id, 8), y: y + r * 0.42, class: 'mk-digit', 'font-size': r * 1.25 }, g);
-    t.textContent = mark;
+    t.textContent = dm[1];
+    if (dm[2]) drawCross(g, x, y, r * 0.62, id);
     return;
   }
   const printed = PRINTED.includes(id);
