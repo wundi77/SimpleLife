@@ -1,6 +1,7 @@
 // Service Worker: macht die App offline-fähig. Der Spielbogen liegt
 // separat in IndexedDB und wird hier nicht zwischengespeichert.
-const CACHE = 'asl-v8';
+// Nur eigene Caches (asl-) löschen: andere Spiele teilen sich die Domain.
+const CACHE = 'asl-v9';
 const FILES = [
   './', './index.html', './css/app.css', './manifest.webmanifest',
   './js/main.js', './js/board.js', './js/rules.js', './js/overlay.js', './js/pdfsheet.js', './js/winter.js', './js/duel.js', './js/net.js',
@@ -13,7 +14,7 @@ self.addEventListener('install', (e) => {
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    .then((keys) => Promise.all(keys.filter((k) => k.startsWith('asl-') && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 // Netzwerk zuerst (damit Updates ankommen), sonst Cache.
