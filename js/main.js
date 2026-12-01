@@ -67,6 +67,13 @@ function load() {
   } catch { /* defekt */ }
   return false;
 }
+// Zustand zurücksetzen (Rückgängig/Abbruch). Duell: Daten vom anderen Gerät
+// (Tagesende, gemeinsame Würfel, Handel) bleiben erhalten – sie sind nicht rückgängig zu machen.
+function restoreState(snap) {
+  const live = S && S.duel;
+  S = snap;
+  if (live && S) S.duel = live;
+}
 function pushHistory() {
   history.push(clone(S));
   if (history.length > 40) history.shift();
@@ -564,7 +571,7 @@ async function onLocation(key) {
     if (tradeDone) history = [];
     afterAction();
   } else {
-    S = snap;
+    restoreState(snap);
   }
   busy = false;
   selected.clear();
@@ -876,7 +883,7 @@ async function rerollTray() {
     const msg = await W.trayModify(ctx, avail, selected);
     busy = false;
     promptEl.hidden = true;
-    if (msg) { history.push(snap); toast(msg); } else S = snap;
+    if (msg) { history.push(snap); toast(msg); } else restoreState(snap);
     selected.clear();
     save(); render();
     return;
@@ -1752,7 +1759,7 @@ function start() {
 function bind() {
   $('#btnUndo').addEventListener('click', () => {
     if (busy || !history.length) return;
-    S = history.pop();
+    restoreState(history.pop());
     selected.clear();
     save();
     render();
